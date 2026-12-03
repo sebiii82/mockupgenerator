@@ -38,17 +38,19 @@ const points = {
 t('Maßstab aus Brustlinie', () => {
   assert.strictEqual(P.pxPerCm(points, 53.5), 10);
 });
-t('Linke Brust: Bild-rechts, 8 cm breit, 7,5 cm unter Kragen (M)', () => {
-  const r = P.computePlacement({ position: 'chest_left', size: 'M', logoWidthCm: 8, logoAspect: 2, points, halfChestCm: 53.5, rules, neckMode: 'collar' });
+t('Linke Brust: Bild-rechts, 8 cm breit, Schulterpunkt + 10 cm + 7,5 cm (M)', () => {
+  const r = P.computePlacement({ position: 'chest_left', size: 'M', logoWidthCm: 8, logoAspect: 2, points, halfChestCm: 53.5, rules });
   assert.strictEqual(r.anchorX, 580);
   assert.strictEqual(r.w, 80);
   assert.strictEqual(r.h, 40);
   assert.strictEqual(r.x, 540);
-  assert.strictEqual(r.y, 180 + 75);
-});
-t('V-Ausschnitt: Referenz = Schulterpunkt + 10 cm', () => {
-  const r = P.computePlacement({ position: 'chest_left', size: 'M', logoWidthCm: 8, logoAspect: 2, points, halfChestCm: 53.5, rules, neckMode: 'reference' });
   assert.strictEqual(r.refY, 101 + 100);
+  assert.strictEqual(r.y, 201 + 75);
+});
+t('Vorderseite ignoriert Kragenpunkt (V-Ausschnitt, Polo-Label)', () => {
+  const deep = { ...points, collar: { x: 500, y: 350 } };
+  const r = P.computePlacement({ position: 'chest_right', size: 'M', logoWidthCm: 8, logoAspect: 2, points: deep, halfChestCm: 53.5, rules });
+  assert.strictEqual(r.anchorX, 420);
   assert.strictEqual(r.y, 201 + 75);
 });
 t('Rücken mittig: Mitte zwischen Schulterpunkten, 9 cm (M)', () => {
@@ -57,8 +59,8 @@ t('Rücken mittig: Mitte zwischen Schulterpunkten, 9 cm (M)', () => {
   assert.strictEqual(r.y, 180 + 90);
 });
 t('Abstand bis Logomitte (Einstellung)', () => {
-  const r = P.computePlacement({ position: 'chest_left', size: 'M', logoWidthCm: 8, logoAspect: 2, points, halfChestCm: 53.5, rules: { ...rules, distance_to: 'center' }, neckMode: 'collar' });
-  assert.strictEqual(r.y + r.h / 2, 255);
+  const r = P.computePlacement({ position: 'chest_left', size: 'M', logoWidthCm: 8, logoAspect: 2, points, halfChestCm: 53.5, rules: { ...rules, distance_to: 'center' } });
+  assert.strictEqual(r.y + r.h / 2, 276);
 });
 
 // Synthetisches T-Shirt auf weißem Grund für die Auto-Erkennung

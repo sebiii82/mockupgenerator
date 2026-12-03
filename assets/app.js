@@ -11,7 +11,6 @@
     colour: null,       // { name, variant }
     size: null,
     view: 'front',
-    neckMode: 'collar',
     images: { front: null, back: null },
     points: { front: null, back: null },
     sizechart: {},
@@ -58,7 +57,6 @@
     } catch (e) { showLogin(); return; }
     $('#login').classList.add('hidden');
     $('#app').classList.remove('hidden');
-    $('#refDepth').textContent = String(S.config.rules.reference_collar_depth_cm).replace('.', ',');
     if (!S.placements.length) addPlacement();
     render();
   }
@@ -260,7 +258,6 @@
     if (v !== S.view) setView(v);
   }
 
-  $$('input[name=neck]').forEach(r => r.addEventListener('change', (e) => { S.neckMode = e.target.value; render(); }));
 
   // --- Ansicht ---------------------------------------------------------------
   function setView(v) {
@@ -289,7 +286,7 @@
       const r = P.computePlacement({
         position: p.position, size: S.size, logoWidthCm: p.widthCm,
         logoAspect: p.logo ? p.logo.aspect : 2, points: pts, halfChestCm: halfChest(),
-        rules: S.config.rules, neckMode: S.neckMode,
+        rules: S.config.rules,
       });
       return { p, r };
     });
@@ -320,7 +317,7 @@
       if (opts.dimensions) drawDimensions(g, r, u);
     }
     if (opts.guides && pts) drawGuides(g, view, pts, items, u);
-    if (opts.handles && pts) drawHandles(g, pts, u);
+    if (opts.handles && pts) drawHandles(g, pts, u, view);
   }
 
   function drawGuides(g, view, pts, items, u) {
@@ -336,7 +333,8 @@
       if (r.error) continue;
       g.strokeStyle = '#0077cc';
       line(g, r.anchorX, Math.min(pts.hpsA.y, pts.hpsB.y), r.anchorX, r.y + r.h + 10 * u);
-      g.strokeStyle = r.refSource === 'reference' ? '#8e44ad' : '#e07b00';
+      g.strokeStyle = r.refSource === 'shoulder' ? '#8e44ad' : '#e07b00';
+      if (r.refSource === 'shoulder') label(g, 'Schulterpunkt + ' + fmt(S.config.rules.reference_collar_depth_cm) + ' cm', r.anchorX, r.refY - 3 * u, '#8e44ad', u);
       line(g, r.anchorX - r.w * 0.8, r.refY, r.anchorX + r.w * 0.8, r.refY);
     }
     g.restore();
@@ -359,8 +357,10 @@
   }
 
   const HANDLE_COLORS = { hpsA: '#0077cc', hpsB: '#0077cc', collar: '#e07b00', chestA: '#11998e', chestB: '#11998e' };
-  function drawHandles(g, pts, u) {
-    for (const k of Object.keys(HANDLE_COLORS)) {
+  // Vorderseite braucht keinen Kragenpunkt (Bezug = Schulterpunkt + Referenztiefe)
+  const handleKeys = (view) => Object.keys(HANDLE_COLORS).filter(k => view === 'back' || k !== 'collar');
+  function drawHandles(g, pts, u, view) {
+    for (const k of handleKeys(view)) {
       const p = pts[k]; if (!p) continue;
       g.beginPath(); g.arc(p.x, p.y, 7 * u, 0, Math.PI * 2);
       g.fillStyle = HANDLE_COLORS[k]; g.globalAlpha = .85; g.fill(); g.globalAlpha = 1;
@@ -431,7 +431,7 @@
     if (!S.calibrate || !S.points[S.view]) return;
     const m = toImage(e);
     let best = null, bd = 18 * m.k;
-    for (const k of Object.keys(HANDLE_COLORS)) {
+    for (const k of handleKeys(S.view)) {
       const p = S.points[S.view][k]; if (!p) continue;
       const d = Math.hypot(p.x - m.x, p.y - m.y);
       if (d < bd) { bd = d; best = k; }
@@ -546,7 +546,7 @@
       for (const { p, r } of placementsFor(v)) {
         if (r.error) continue;
         const row = [r.label, p.technique, `${fmt(r.widthCm)} × ${fmt(r.heightCm)} cm`,
-          `${fmt(r.distanceCm)} cm` + (r.refSource === 'reference' ? ' (Referenz)' : ''), p.logo ? p.logo.name : '–'];
+          `${fmt(r.distanceCm)} cm`, p.logo ? p.logo.name : '–'];
         cx = M + 2; row.forEach((t, i) => { doc.text(doc.splitTextToSize(String(t), cols[i][1] - 2)[0], cx, y); cx += cols[i][1]; });
         doc.setDrawColor(226, 224, 220); doc.line(M, y + 2, W - M, y + 2); y += 6;
       }

@@ -20,13 +20,14 @@ sowie ein Freigabe-PDF im stick.at-Stil erzeugt. Odoo wird **nur gelesen**.
 
 | Position | Waagrecht | Senkrecht |
 |---|---|---|
-| Linke Brust | Logomitte senkrecht unter dem Punkt, wo Kragen und Schulternaht sich treffen (Träger-links = im Bild rechts) | XS 6,5 cm unter Kragenunterkante, +0,5 cm pro Größe |
+| Linke Brust | Logomitte senkrecht unter dem Punkt, wo Kragen und Schulternaht sich treffen (Träger-links = im Bild rechts) | Schulterpunkt + 10 cm + Abstand: XS 6,5 cm, +0,5 cm pro Größe |
 | Rechte Brust | gespiegelt | wie linke Brust |
 | Rücken mittig | Mitte zwischen den Schulterpunkten | XS 7 cm unter Kragen, +1 cm pro Größe |
 
 - Damengrößen haben dieselben Abstände wie Herrengrößen.
-- **V-Ausschnitt / tiefer Ausschnitt:** Option „Referenz“ misst nicht vom tatsächlichen Ausschnitt,
-  sondern ab Schulterpunkt + 10 cm (Tiefe eines normalen Rundhalsausschnitts). So sitzt das Logo an derselben Stelle.
+- **Vorderseite:** Gemessen wird nie vom tatsächlichen Kragen, sondern ab Schulterpunkt + 10 cm
+  (Tiefe eines normalen Rundhalsausschnitts). So sitzt das Logo bei Rundhals, V-Ausschnitt und Polo gleich.
+- **Rückseite:** gemessen ab der Kragenunterkante hinten in der Mitte.
 - Der Abstand wird standardmäßig bis zur **Logo-Oberkante** gemessen (`distance_to` = `top` oder `center`).
 
 ## Installation auf all-inkl

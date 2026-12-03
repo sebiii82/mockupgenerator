@@ -28,7 +28,7 @@ return [
         'back_base_cm'   => 7.0,   // Rücken mittig, Größe XS
         'back_step_cm'   => 1.0,   // pro Größe
         // Tiefe eines normalen Rundhalskragens vorne, gemessen vom Schulterpunkt (Kragen trifft Schulternaht).
-        // Wird bei V-Ausschnitt / tiefem Ausschnitt als Referenz verwendet (laut Sebi ca. 10 cm).
+        // Vorderseite: Abstand wird immer ab Schulterpunkt + diesem Wert gemessen, egal welche Kragenform (laut Sebi ca. 10 cm).
         'reference_collar_depth_cm' => 10.0,
         // Abstand bis 'top' (Logo-Oberkante) oder 'center' (Logomitte)
         'distance_to' => 'top',

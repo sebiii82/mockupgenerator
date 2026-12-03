@@ -3,7 +3,7 @@
  *
  * Punkte (Bildkoordinaten in Pixel, Original-Auflösung):
  *   hpsA, hpsB   Schulterpunkte: dort, wo Kragen und Schulternaht sich treffen
- *   collar       Kragenunterkante in der Mitte (vorne bzw. hinten)
+ *   collar       Kragenunterkante hinten in der Mitte (nur Rückseite)
  *   chestA/B     Brustlinie: linke und rechte Körperkante knapp unter den Achseln
  *
  * Achtung Seiten: "linke Brust" ist links vom Träger aus gesehen. Auf der Vorderansicht
@@ -46,8 +46,9 @@
 
   /**
    * Berechnet das Rechteck des Logos im Bild.
-   * opts: { position, size, logoWidthCm, logoAspect (Breite/Höhe), points, halfChestCm, rules, neckMode }
-   * neckMode: 'collar' = gemessene Kragenunterkante, 'reference' = Schulterpunkt + Referenz-Kragentiefe
+   * opts: { position, size, logoWidthCm, logoAspect (Breite/Höhe), points, halfChestCm, rules }
+   * Vorderseite: Bezug ist immer Schulterpunkt + Referenz-Kragentiefe (10 cm). Damit ist die Kragenform
+   * egal (Rundhals, V-Ausschnitt, Polo mit Label). Rückseite: gemessene Kragenunterkante hinten.
    */
   function computePlacement(opts) {
     const pos = POSITIONS[opts.position];
@@ -69,9 +70,9 @@
     else anchorX = (p.hpsA.x + p.hpsB.x) / 2;
 
     let refY, refSource;
-    if (pos.view === 'front' && opts.neckMode === 'reference') {
+    if (pos.view === 'front') {
       refY = hpsY + opts.rules.reference_collar_depth_cm * ppc;
-      refSource = 'reference';
+      refSource = 'shoulder';
     } else if (p.collar) {
       refY = p.collar.y;
       refSource = 'collar';

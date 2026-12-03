@@ -157,8 +157,36 @@
       return pick === null ? null : { x: pick, y: topY[pick] };
     }
     const halfW = maxX - minX;
-    const hL = hps(cx, Math.max(minX, Math.round(cx - halfW * 0.35)), -1);
-    const hR = hps(cx, Math.min(maxX, Math.round(cx + halfW * 0.35)), 1);
+    const topL = hps(cx, Math.max(minX, Math.round(cx - halfW * 0.35)), -1);
+    const topR = hps(cx, Math.min(maxX, Math.round(cx + halfW * 0.35)), 1);
+
+    // Schulterpunkt = wo die Schulter auf den Kragen trifft. Ein aufgesetzter Kragen (Polo) ragt als steile
+    // Stufe über die Schulter hinaus und darf nicht zählen. Von außen nach innen gehen: Kommt vor dem höchsten
+    // Punkt eine steile Stufe nach oben, liegt der Schulterpunkt am Fuß dieser Stufe. Sonst (Rundhals) ist der
+    // höchste Punkt der Schulterpunkt.
+    function shoulderPoint(dir, top) {
+      if (!top) return null;
+      const half = (dir > 0 ? maxX - cx : cx - minX);
+      const start = Math.round(cx + dir * half * 0.6);
+      const step = Math.max(2, Math.round(half * 0.015));     // Messabstand
+      const rise = Math.max(4, half * 0.03);                   // so viel höher muss es auf kurzer Strecke werden
+      for (let x = start; (x - top.x) * dir > 0; x -= dir) {
+        const inner = x - dir * step;
+        if (topY[x] === Infinity || topY[inner] === Infinity) continue;
+        if (topY[x] - topY[inner] > rise) return { x: x, y: topY[x], step: true };
+      }
+      return top;
+    }
+    let hL = shoulderPoint(-1, topL);
+    let hR = shoulderPoint(1, topR);
+    // Kragenstufe nur auf einer Seite erkannt: gespiegelt auf die andere Seite übernehmen
+    if (hL && hR && hL.step !== hR.step) {
+      const s = hL.step ? hL : hR;
+      const m = { x: Math.round(2 * cx - s.x), y: s.y };
+      if (hL.step) hR = m; else hL = m;
+    }
+    if (hL) hL = { x: hL.x, y: hL.y };
+    if (hR) hR = { x: hR.x, y: hR.y };
 
     // Achsel: erste Zeile unter den Schultern, in der der Rumpf (Lauf durch die Mitte) schmaler ist als die Gesamtbreite
     let chestRow = null, chestRun = null;

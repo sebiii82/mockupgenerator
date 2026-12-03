@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/lib/Odoo.php';
 require __DIR__ . '/lib/SizeChart.php';
+require __DIR__ . '/lib/CottonClassicsFtp.php';
 
 $configFile = __DIR__ . '/config.php';
 if (!is_file($configFile)) {
@@ -106,7 +107,7 @@ try {
         case 'sizechart_suggest':
             // Halbe Brustweite automatisch aus PDF-Maßtabellen lesen (braucht pdftotext auf dem Server)
             $tmplId = (int)($_GET['id'] ?? 0);
-            json(['sizes' => suggestSizeChart($odoo, $tmplId)]);
+            json(['sizes' => suggestSizeChart($odoo, $tmplId, $cfg)]);
 
         case 'sizechart_save':
             $b = body();
@@ -141,7 +142,7 @@ try {
             $colour = slug((string)($_GET['colour'] ?? ''));
             $f = DATA . "/backs/{$tmplId}_{$colour}.img";
             if (!is_file($f) && !empty($cfg['ftp']['enabled'])) {
-                fetchBackFromFtp($cfg['ftp'], (string)($_GET['sku'] ?? ''), (string)($_GET['colour'] ?? ''), $f);
+                fetchBackFromFtp($odoo, $cfg['ftp'], $tmplId, (string)($_GET['colour'] ?? ''), $f);
             }
             if (!is_file($f)) fail(404, 'Keine Rückenansicht vorhanden');
             sendFile($f, detectMime($f));
@@ -208,9 +209,11 @@ function productInfo(Odoo $odoo, int $id, array $cfg): array
     ];
 }
 
-function suggestSizeChart(Odoo $odoo, int $tmplId): array
+function suggestSizeChart(Odoo $odoo, int $tmplId, array $cfg): array
 {
     if (!function_exists('shell_exec') || !trim((string)@shell_exec('command -v pdftotext'))) return [];
+    $pdfs = [];
+    // 1) PDF-Maßtabellen am Artikel in Odoo
     $docs = $odoo->searchRead('product.document',
         [['res_model', '=', 'product.template'], ['res_id', '=', $tmplId], ['mimetype', '=', 'application/pdf']],
         ['ir_attachment_id'], 5);
@@ -221,24 +224,42 @@ function suggestSizeChart(Odoo $odoo, int $tmplId): array
             $a = $odoo->read('ir.attachment', [$attId], ['datas']);
             file_put_contents($cache, base64_decode($a[0]['datas'] ?? ''));
         }
-        $text = (string)shell_exec('pdftotext -layout ' . escapeshellarg($cache) . ' - 2>/dev/null');
+        $pdfs[] = $cache;
+    }
+    // 2) PDFs im Ordner Groessentabelle auf dem Cotton-Classics-FTP
+    if (!empty($cfg['ftp']['enabled'])) {
+        [$brand, $model] = ftpKeys($odoo, $tmplId);
+        $ftp = new CottonClassicsFtp($cfg['ftp'], DATA . '/cache');
+        foreach ($ftp->sizeChartFiles($brand, $model) as $remote) {
+            if (!preg_match('/\.pdf$/i', $remote)) continue;
+            $local = DATA . '/cache/ftp_' . md5($remote) . '.pdf';
+            if (is_file($local) || $ftp->download($remote, $local)) $pdfs[] = $local;
+        }
+    }
+    foreach ($pdfs as $file) {
+        $text = (string)shell_exec('pdftotext -layout ' . escapeshellarg($file) . ' - 2>/dev/null');
         $sizes = SizeChart::parseHalfChest($text);
         if ($sizes) return $sizes;
     }
     return [];
 }
 
-function fetchBackFromFtp(array $ftp, string $sku, string $colour, string $target): void
+/** Marke und Modell für die Ordner auf dem Cotton-Classics-FTP, aus Odoo gelesen (nicht vom Browser). */
+function ftpKeys(Odoo $odoo, int $tmplId): array
 {
-    if (!$sku || !function_exists('ftp_connect')) return;
-    $name = strtr($ftp['back_pattern'], ['{sku}' => $sku, '{colour}' => $colour]);
-    $conn = @ftp_connect($ftp['host'], 21, 15);
-    if (!$conn) return;
-    if (@ftp_login($conn, $ftp['user'], $ftp['password'])) {
-        ftp_pasv($conn, true);
-        @ftp_get($conn, $target, rtrim($ftp['base_dir'], '/') . '/' . $name, FTP_BINARY);
-    }
-    ftp_close($conn);
+    $t = $odoo->read('product.template', [$tmplId], ['name', 'x_studio_hersteller', 'x_studio_manufacturersku']);
+    if (!$t) return ['', ''];
+    $brand = trim((string)($t[0]['x_studio_hersteller'] ?: ''));
+    $model = CottonClassicsFtp::modelFromName((string)$t[0]['name'], (string)($t[0]['x_studio_manufacturersku'] ?: ''));
+    return [$brand, $model];
+}
+
+function fetchBackFromFtp(Odoo $odoo, array $ftpCfg, int $tmplId, string $colour, string $target): void
+{
+    [$brand, $model] = ftpKeys($odoo, $tmplId);
+    $ftp = new CottonClassicsFtp($ftpCfg, DATA . '/cache');
+    $remote = $ftp->findPackshot($brand, $model, $colour, 'back');
+    if ($remote) $ftp->download($remote, $target);
 }
 
 function body(): array { return json_decode(file_get_contents('php://input'), true) ?: []; }

@@ -12,6 +12,7 @@ sowie ein Freigabe-PDF im stick.at-Stil erzeugt. Odoo wird **nur gelesen**.
    Bei JPG-Tabellen den Wert einmal abtippen und speichern. Er bleibt in der App gespeichert, nicht in Odoo.
 3. **Maßstab:** Breite der Brustlinie im Bild (Pixel) ÷ halbe Brustweite (cm) = Pixel pro cm.
    Die Punkte werden automatisch erkannt und lassen sich unter „Punkte anpassen“ verschieben.
+   Ein aufgesetzter Kragen (Polo) zählt nicht: Der Schulterpunkt liegt am Fuß des Kragens auf der Schulterlinie.
    Angepasste Punkte werden pro Bild gespeichert.
 4. **Logos** hochladen (PNG/SVG mit transparentem Hintergrund), Breite in cm und Position wählen.
 5. **Export:** PNG der aktuellen Ansicht oder Freigabe-PDF mit Bemaßung und Unterschriftsfeld.
@@ -45,16 +46,28 @@ automatische Lesen der PDF-Maßtabellen und die PHP-Erweiterung `ftp` für Cotto
    Er ist per `.htaccess` gegen direkten Zugriff gesperrt.
 4. HTTPS aktivieren (all-inkl: Let's Encrypt im KAS).
 
-## Rückenansichten
+## Rückenansichten und Größentabellen vom Cotton-Classics-FTP
 
-Flache Rückenansichten gibt es nicht in Odoo. Aktuell: unter „Hinten“ ein Rückenbild hochladen
-(wird pro Artikel und Farbe gespeichert). Die Anbindung an den FTP-Server von Cotton Classics ist vorbereitet
-(`ftp` in `config.php`), sobald Zugang und Dateibenennung bekannt sind.
+Flache Rückenansichten gibt es nicht in Odoo. Mit `ftp.enabled = true` holt die App sie automatisch aus der
+Bilddatenbank von Cotton Classics:
+
+```
+/picture_db/LeserlicheDateinamen/Alle_72Dpi/{Marke}/{Modell}/Packshot/
+    (PS) (02.8010) - Daiber 8010 [white] [Rücken] (1).jpg
+```
+
+- **Marke** = Feld „Marke“ (`x_studio_hersteller`) in Odoo, z. B. „James & Nicholson“
+- **Modell** = Nummer im Odoo-Namen („Daiber | 8010 - …“ → 8010), sonst Hersteller-Artikelnummer
+- **Farbe** = Farbvariante in Odoo, muss mit dem Namen in eckigen Klammern übereinstimmen (Groß-/Kleinschreibung egal)
+
+Zusätzlich liest „Aus PDF lesen“ PDF-Dateien im Ordner `Groessentabelle`. Wird nichts gefunden,
+kann man unter „Hinten“ weiterhin ein Rückenbild hochladen.
 
 ## Entwicklung und Tests
 
 ```bash
 php tests/SizeChartTest.php      # Maßtabellen-Erkennung
+php tests/CottonClassicsFtpTest.php  # Dateinamen auf dem FTP
 node tests/placement.test.js     # Positionsregeln und Auto-Erkennung
 php -S 127.0.0.1:8080            # lokal starten (config.php nötig)
 ```

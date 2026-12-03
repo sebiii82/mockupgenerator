@@ -45,14 +45,16 @@ return [
         'logo_file' => 'assets/stickat-logo.png', // optional, PNG
     ],
 
-    // Cotton Classics Bilddatenbank (FTP) für flache Rückenansichten – folgt, sobald Zugang/Benennung bekannt
+    // Cotton Classics Bilddatenbank (FTP): flache Rückenansichten und PDF-Größentabellen.
+    // Ordner: {base_dir}/{Marke aus Odoo}/{Modell}/Packshot  bzw.  .../Groessentabelle
+    // Dateien: "(PS) (02.8010) - Daiber 8010 [black] [Rücken] (1).jpg"
     'ftp' => [
         'enabled'  => false,
         'host'     => '',
+        'port'     => 21,
+        'ssl'      => false,
         'user'     => '',
         'password' => '',
-        'base_dir' => '/',
-        // Platzhalter: {sku} = Hersteller-Artikelnummer, {colour} = Farbcode/-name
-        'back_pattern' => '{sku}_{colour}_back.jpg',
+        'base_dir' => '/picture_db/LeserlicheDateinamen/Alle_72Dpi',
     ],
 ];

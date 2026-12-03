@@ -45,7 +45,7 @@ try {
     switch ($action) {
         case 'config':
             json([
-                'rules' => $cfg['rules'],
+                'rules' => $cfg['rules'] + ['armpit_clearance_cm' => 2.5],
                 'ci' => array_diff_key($cfg['ci'], ['logo_file' => 1]) + [
                     'has_logo' => !empty($cfg['ci']['logo_file']) && is_file(__DIR__ . '/' . $cfg['ci']['logo_file']),
                 ],

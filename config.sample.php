@@ -8,7 +8,7 @@ return [
     // Positionsregeln (cm). Größen in Reihenfolge; Damen = Herren.
     'rules' => [
         'size_order'     => ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', '5XL', '6XL'],
-        'chest_base_cm'  => 6.5,   // linke/rechte Brust, Größe XS
+        'chest_base_cm'  => 7.5,   // linke/rechte Brust, Größe XS
         'chest_step_cm'  => 0.5,   // pro Größe
         'back_base_cm'   => 7.0,   // Rücken mittig, Größe XS
         'back_step_cm'   => 1.0,   // pro Größe
@@ -17,6 +17,8 @@ return [
         'reference_collar_depth_cm' => 10.0,
         // Abstand bis 'top' (Logo-Oberkante) oder 'center' (Logomitte)
         'distance_to' => 'top',
+        // Vorderseite: Logo-Unterkante mindestens so viele cm über der Achsellinie (Brustlinie), sonst wird es angehoben
+        'armpit_clearance_cm' => 2.5,
     ],
 
     // Corporate Identity für das Freigabe-PDF

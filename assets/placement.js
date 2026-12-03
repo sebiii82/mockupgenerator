@@ -83,12 +83,24 @@
     const w = opts.logoWidthCm * ppc;
     const h = w / (opts.logoAspect || 1);
     const offset = dist * ppc;
-    const top = opts.rules.distance_to === 'center' ? refY + offset - h / 2 : refY + offset;
+    let top = opts.rules.distance_to === 'center' ? refY + offset - h / 2 : refY + offset;
+
+    // Vorderseite: Logo-Unterkante höchstens bis armpit_clearance_cm über der Achsellinie (Brustlinie).
+    // Liegt sie tiefer, wird das Logo angehoben, aber nie über die Referenz-Kragentiefe.
+    let raisedCm = 0;
+    const clearance = opts.rules.armpit_clearance_cm;
+    if (pos.view === 'front' && clearance != null && p.chestA && p.chestB) {
+      const maxBottom = (p.chestA.y + p.chestB.y) / 2 - clearance * ppc;
+      if (top + h > maxBottom) {
+        const newTop = Math.max(refY, maxBottom - h);
+        if (newTop < top) { raisedCm = round1((top - newTop) / ppc); top = newTop; }
+      }
+    }
 
     return {
       x: anchorX - w / 2, y: top, w: w, h: h,
       anchorX: anchorX, refY: refY, refSource: refSource,
-      pxPerCm: ppc, distanceCm: dist,
+      pxPerCm: ppc, distanceCm: dist, raisedCm: raisedCm,
       widthCm: round1(opts.logoWidthCm), heightCm: round1(opts.logoWidthCm / (opts.logoAspect || 1)),
       view: pos.view, label: pos.label,
     };

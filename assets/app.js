@@ -406,7 +406,7 @@
     const topOfDist = r.refY, bottomOfDist = S.config.rules.distance_to === 'center' ? r.y + r.h / 2 : r.y;
     arrow(g, ax, topOfDist, ax, bottomOfDist, u);
     g.textAlign = 'left';
-    labelLeft(g, `${fmt(r.distanceCm)} cm`, ax + 4 * u, (topOfDist + bottomOfDist) / 2, '#1a1a1a', u);
+    labelLeft(g, `${fmt(r.distanceCm - (r.raisedCm || 0))} cm${r.raisedCm ? " (angehoben)" : ""}`, ax + 4 * u, (topOfDist + bottomOfDist) / 2, '#1a1a1a', u);
     g.restore();
   }
 
@@ -600,7 +600,7 @@
       for (const { p, r } of placementsFor(v)) {
         if (r.error) continue;
         const row = [r.label, p.technique, `${fmt(r.widthCm)} × ${fmt(r.heightCm)} cm`,
-          `${fmt(r.distanceCm)} cm`, p.logo ? p.logo.name : '–'];
+          `${fmt(r.distanceCm - (r.raisedCm || 0))} cm`, p.logo ? p.logo.name : '–'];
         cx = M + 2; row.forEach((t, i) => { doc.text(doc.splitTextToSize(String(t), cols[i][1] - 2)[0], cx, y); cx += cols[i][1]; });
         doc.setDrawColor(226, 224, 220); doc.line(M, y + 2, W - M, y + 2); y += 6;
       }

@@ -23,7 +23,7 @@ Vorerst beschränkt auf das Cotton-Classics-Sortiment.
 
 | Position | Waagrecht | Senkrecht |
 |---|---|---|
-| Linke Brust | Logomitte senkrecht unter dem Punkt, wo Kragen und Schulternaht sich treffen (Träger-links = im Bild rechts) | Schulterpunkt + 10 cm + Abstand: XS 6,5 cm, +0,5 cm pro Größe |
+| Linke Brust | Logomitte senkrecht unter dem Punkt, wo Kragen und Schulternaht sich treffen (Träger-links = im Bild rechts) | Schulterpunkt + 10 cm + Abstand: XS 7,5 cm, +0,5 cm pro Größe. Logo-Unterkante mind. 2,5 cm über der Achsellinie, sonst wird es angehoben |
 | Rechte Brust | gespiegelt | wie linke Brust |
 | Rücken mittig | Mitte zwischen den Schulterpunkten | XS 7 cm unter Kragen, +1 cm pro Größe |
 

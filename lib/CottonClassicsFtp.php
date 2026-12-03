@@ -31,14 +31,6 @@ class CottonClassicsFtp
         if ($this->conn) @ftp_close($this->conn);
     }
 
-    /** Modellnummer aus dem Odoo-Namen ("Daiber | 8010 - Herren ..." -> "8010"), sonst Hersteller-Artikelnummer. */
-    public static function modelFromName(string $name, string $sku = ''): string
-    {
-        $name = preg_replace('/^\[[^\]]*\]\s*/', '', $name);
-        if (preg_match('/\|\s*([A-Za-z0-9.\-\/]+?)\s+-\s/u', $name, $m)) return $m[1];
-        return $sku;
-    }
-
     /** Passende Datei für Farbe und Ansicht aus einer Dateiliste wählen. */
     public static function matchPackshot(array $files, string $colour, string $view): ?string
     {
@@ -62,8 +54,68 @@ class CottonClassicsFtp
     public function findPackshot(string $brand, string $model, string $colour, string $view): ?string
     {
         if ($brand === '' || $model === '') return null;
-        $dir = $this->path($brand, $model, 'Packshot');
-        return self::matchPackshot($this->listDir($dir), $colour, $view);
+        return self::matchPackshot($this->packshotFiles($brand, $model), $colour, $view);
+    }
+
+    public function packshotFiles(string $brand, string $model): array
+    {
+        return $this->listDir($this->path($brand, $model, 'Packshot'));
+    }
+
+    /** Ordner unter base_dir (Marken) bzw. unter einer Marke (Modelle). */
+    public function listBrands(): array
+    {
+        return self::dirsOnly($this->listDir(rtrim($this->cfg['base_dir'], '/'), 7 * 86400));
+    }
+
+    public function listModels(string $brand): array
+    {
+        return self::dirsOnly($this->listDir(rtrim($this->cfg['base_dir'], '/') . '/' . $brand, 7 * 86400));
+    }
+
+    /** Namen ohne Dateiendung = Ordner (ftp_nlist unterscheidet nicht) */
+    public static function dirsOnly(array $paths): array
+    {
+        $out = [];
+        foreach ($paths as $p) {
+            $b = basename($p);
+            if ($b === '.' || $b === '..' || preg_match('/\.[a-z0-9]{2,4}$/i', $b)) continue;
+            $out[] = self::utf8($b);
+        }
+        sort($out, SORT_NATURAL | SORT_FLAG_CASE);
+        return $out;
+    }
+
+    /**
+     * Farben, Ansichten und Artikelname aus den Packshot-Dateinamen.
+     * "(PS) (02.8010) - Daiber  8010 [black heather] [Front] (1).jpg"
+     * @return array{title:string, colours: array<string, array<string,string>>}
+     */
+    public static function parsePackshots(array $files): array
+    {
+        $views = ['front' => '/^(front|vorne)$/i', 'back' => '/^(r(ü|ue|u)cken|back|hinten)$/iu',
+                  'left' => '/^links$/i', 'right' => '/^rechts$/i'];
+        $title = ''; $colours = [];
+        foreach ($files as $f) {
+            $b = self::utf8(basename($f));
+            if (!preg_match('/^(.*?)\[([^\]]+)\]\s*\[([^\]]+)\]/u', $b, $m)) continue;
+            if (!preg_match('/\.(jpe?g|png|webp)$/i', $b)) continue;
+            if ($title === '' && preg_match('/\)\s*-\s*(.+?)\s*$/u', trim($m[1]), $t)) $title = preg_replace('/\s+/', ' ', $t[1]);
+            $colour = trim($m[2]);
+            foreach ($views as $v => $re) {
+                if (preg_match($re, trim($m[3]))) {
+                    // erste Datei je Farbe/Ansicht gewinnt, "(1)" vor "(2)"
+                    if (!isset($colours[$colour][$v]) || strnatcmp($f, $colours[$colour][$v]) < 0) $colours[$colour][$v] = $f;
+                }
+            }
+        }
+        uksort($colours, 'strnatcasecmp');
+        return ['title' => $title, 'colours' => $colours];
+    }
+
+    public static function utf8(string $s): string
+    {
+        return mb_check_encoding($s, 'UTF-8') ? $s : mb_convert_encoding($s, 'UTF-8', 'ISO-8859-1');
     }
 
     /** Dateien im Ordner Groessentabelle */
@@ -88,13 +140,13 @@ class CottonClassicsFtp
         return rtrim($this->cfg['base_dir'], '/') . '/' . $brand . '/' . $model . '/' . $sub;
     }
 
-    private function listDir(string $dir): array
+    private function listDir(string $dir, int $ttl = 86400): array
     {
         $cache = $this->cacheDir . '/ftp_' . md5($dir) . '.json';
         if (is_file($cache)) {
             $list = json_decode((string)file_get_contents($cache), true) ?: [];
             // gefüllte Listen einen Tag, leere nur eine Stunde merken (Ordner kann später befüllt werden)
-            if (filemtime($cache) > time() - ($list ? 86400 : 3600)) return $list;
+            if (filemtime($cache) > time() - ($list ? $ttl : 3600)) return $list;
         }
         $c = $this->connect();
         if (!$c) return [];

@@ -1,16 +1,17 @@
 # stick.at Mockup-Generator
 
-Web-App, die Logos maßstabsgetreu auf Textil-Packshots aus Odoo setzt und daraus ein PNG
-sowie ein Freigabe-PDF im stick.at-Stil erzeugt. Odoo wird **nur gelesen**.
+Web-App, die Logos maßstabsgetreu auf Textil-Packshots aus der Bilddatenbank von Cotton Classics (FTP)
+setzt und daraus ein PNG sowie ein Freigabe-PDF im stick.at-Stil erzeugt. Der FTP wird **nur gelesen**.
+Vorerst beschränkt auf das Cotton-Classics-Sortiment.
 
 ## So funktioniert es
 
-1. Artikel in Odoo suchen (Name, Artikelnummer, Marke), Farbe und Größe wählen.
-   Der Packshot ist das Variantenbild aus Odoo (flache Vorderseite, eins pro Farbe).
-2. **Maßtabelle:** Die halbe Brustweite pro Größe kommt aus der Maßtabelle am Artikel.
-   PDF-Datenblätter liest der Server (braucht `pdftotext`), Bild-Tabellen (JPG/PNG aus Odoo oder vom
-   Cotton-Classics-FTP) liest der Browser per Texterkennung (tesseract.js, liegt in `assets/vendor/tesseract`).
-   Die Werte werden einmal pro Artikel gespeichert (in der App, nicht in Odoo) und sind jederzeit korrigierbar.
+1. Artikel suchen (Modellnummer, Marke oder Name), Farbe und Größe wählen. Der Katalog sind die Ordner
+   `{Marke}/{Modell}` auf dem FTP, Farben und Ansichten kommen aus den Packshot-Dateinamen.
+2. **Maßtabelle:** Die halbe Brustweite pro Größe kommt aus der Größentabelle des Artikels.
+   Sie kommt aus dem FTP-Ordner `Groessentabelle`: PDFs liest der Server (braucht `pdftotext`), Bilder liest
+   der Browser per Texterkennung (tesseract.js, liegt in `assets/vendor/tesseract`). Die Werte werden einmal
+   pro Artikel gespeichert und sind jederzeit korrigierbar. Die Größenauswahl folgt der Tabelle.
 3. **Maßstab:** Breite der Brustlinie im Bild (Pixel) ÷ halbe Brustweite (cm) = Pixel pro cm.
    Die Punkte werden automatisch erkannt und lassen sich unter „Punkte anpassen“ verschieben.
    Ein aufgesetzter Kragen (Polo) zählt nicht: Der Schulterpunkt liegt am Fuß des Kragens auf der Schulterlinie.
@@ -34,35 +35,30 @@ sowie ein Freigabe-PDF im stick.at-Stil erzeugt. Odoo wird **nur gelesen**.
 
 ## Installation auf all-inkl
 
-Voraussetzung: PHP 8.1 oder neuer mit `curl` (bei all-inkl Standard). Optional `pdftotext` für das
-automatische Lesen der PDF-Maßtabellen und die PHP-Erweiterung `ftp` für Cotton-Classics-Rückenbilder.
+Voraussetzung: PHP 8.1 oder neuer mit der Erweiterung `ftp` (bei all-inkl Standard). Optional `pdftotext`
+für das Lesen von PDF-Größentabellen.
 
 1. Ordner per FTP/SFTP hochladen, z. B. nach `mockup.stick.at` oder `stick.at/mockup/`.
 2. `config.sample.php` nach `config.php` kopieren und ausfüllen:
    - `app_password`: Passwort für das Team
-   - `odoo.db`, `odoo.login`, `odoo.api_key`: In Odoo unter *Mein Profil → Konto-Sicherheit → Neuer API-Schlüssel*.
-     Am besten einen eigenen Benutzer mit reinen Leserechten auf Produkte anlegen.
+   - `ftp`: Host, Benutzer und Passwort für die Cotton-Classics-Bilddatenbank
    - `ci`: Farben, Kontaktdaten, Logo-Datei (PNG) für das Freigabe-PDF
 3. Der Ordner `data/` muss für PHP beschreibbar sein (Cache, Maßtabellen, Punkte, Rückenbilder).
    Er ist per `.htaccess` gegen direkten Zugriff gesperrt.
 4. HTTPS aktivieren (all-inkl: Let's Encrypt im KAS).
 
-## Rückenansichten und Größentabellen vom Cotton-Classics-FTP
-
-Flache Rückenansichten gibt es nicht in Odoo. Mit `ftp.enabled = true` holt die App sie automatisch aus der
-Bilddatenbank von Cotton Classics:
+## Aufbau am Cotton-Classics-FTP
 
 ```
 /picture_db/LeserlicheDateinamen/Alle_72Dpi/{Marke}/{Modell}/Packshot/
+    (PS) (02.8010) - Daiber 8010 [white] [Front] (1).jpg
     (PS) (02.8010) - Daiber 8010 [white] [Rücken] (1).jpg
+/picture_db/LeserlicheDateinamen/Alle_72Dpi/{Marke}/{Modell}/Groessentabelle/
 ```
 
-- **Marke** = Feld „Marke“ (`x_studio_hersteller`) in Odoo, z. B. „James & Nicholson“
-- **Modell** = Nummer im Odoo-Namen („Daiber | 8010 - …“ → 8010), sonst Hersteller-Artikelnummer
-- **Farbe** = Farbvariante in Odoo, muss mit dem Namen in eckigen Klammern übereinstimmen (Groß-/Kleinschreibung egal)
-
-Zusätzlich liest „Aus PDF lesen“ PDF-Dateien im Ordner `Groessentabelle`. Wird nichts gefunden,
-kann man unter „Hinten“ weiterhin ein Rückenbild hochladen.
+- Der Katalog (alle Marken und Modelle) wird beim ersten Suchen aufgebaut und eine Woche gemerkt.
+- Der Artikelname („Daiber 8010“) kommt aus den Dateinamen und ist suchbar, sobald der Artikel einmal geöffnet wurde.
+- Fehlt am FTP eine Rückenansicht, kann man unter „Hinten“ ein Bild hochladen.
 
 ## Entwicklung und Tests
 

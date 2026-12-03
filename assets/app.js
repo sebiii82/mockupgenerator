@@ -8,7 +8,7 @@
   const S = {
     config: null,
     product: null,
-    colour: null,       // { name, variant }
+    colour: null,       // { name, front, back }
     size: null,
     view: 'front',
     images: { front: null, back: null },
@@ -80,35 +80,33 @@
     ul.innerHTML = '';
     if (q.length < 2) return;
     try {
+      ul.innerHTML = '<li class="muted">Suche …</li>';
       const rows = await api('search', { q });
+      ul.innerHTML = '';
       if (!rows.length) { ul.innerHTML = '<li class="muted">Nichts gefunden</li>'; return; }
       for (const r of rows) {
         const li = document.createElement('li');
         li.innerHTML = '<div></div><div class="sku"></div>';
-        li.firstChild.textContent = r.name;
-        li.lastChild.textContent = [r.brand, r.sku].filter(Boolean).join(' · ');
-        li.addEventListener('click', () => { $$('#results li').forEach(x => x.classList.remove('active')); li.classList.add('active'); loadProduct(r.id); });
+        li.firstChild.textContent = r.name || `${r.b} ${r.m}`;
+        li.lastChild.textContent = `${r.b} · Modell ${r.m}`;
+        li.addEventListener('click', () => { $$('#results li').forEach(x => x.classList.remove('active')); li.classList.add('active'); loadProduct(r.b, r.m); });
         ul.appendChild(li);
       }
     } catch (e) { status(e.message, 'err'); }
   }
 
-  async function loadProduct(id) {
+  async function loadProduct(b, m) {
     status('Artikel wird geladen …');
     try {
-      const p = await api('product', { id });
+      const p = await api('product', { b, m });
       S.product = p;
       S.sizechart = p.sizechart || {};
-      $('#productInfo').textContent = [p.brand, p.sku].filter(Boolean).join(' · ');
+      $('#productInfo').textContent = `${p.brand} · Modell ${p.model}`;
       const cSel = $('#colour');
       cSel.innerHTML = '';
-      p.colours.forEach((c, i) => cSel.add(new Option(c.name, i)));
-      const sSel = $('#size');
-      sSel.innerHTML = '';
-      (p.sizes.length ? p.sizes : ['M']).forEach(s => sSel.add(new Option(s, s)));
-      const pref = p.sizes.find(s => P.normSize(s) === 'M') || p.sizes[0] || 'M';
-      sSel.value = pref;
-      S.size = pref;
+      p.colours.forEach((c, i) => cSel.add(new Option(c.name + (c.back ? '' : ' (ohne Rückenbild)'), i)));
+      S.size = null;
+      renderSizes();
       renderDocs();
       renderChart();
       $('#chartSection').classList.remove('hidden');
@@ -120,13 +118,31 @@
   $('#colour').addEventListener('change', (e) => selectColour(+e.target.value));
   $('#size').addEventListener('change', (e) => { S.size = e.target.value; renderChart(); render(); });
 
+  // Größen kommen aus der Größentabelle; solange keine da ist, die Standardgrößen
+  function productSizes() {
+    const order = S.config.rules.size_order;
+    const keys = Object.keys(S.sizechart || {});
+    const list = keys.length ? keys : ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'];
+    return list.sort((a, b) => order.indexOf(P.normSize(a)) - order.indexOf(P.normSize(b)));
+  }
+  function renderSizes() {
+    const sSel = $('#size');
+    const sizes = productSizes();
+    sSel.innerHTML = '';
+    sizes.forEach(s => sSel.add(new Option(s, s)));
+    if (!S.size || !sizes.includes(S.size)) S.size = sizes.find(s => P.normSize(s) === 'M') || sizes[0];
+    sSel.value = S.size;
+  }
+
+  const imgParams = (view) => ({ b: S.product.brand, m: S.product.model, colour: S.colour.name, view });
+
   async function selectColour(i) {
     S.colour = S.product.colours[i];
     S.images = { front: null, back: null };
     S.points = { front: null, back: null };
     status('Packshot wird geladen …');
     try {
-      S.images.front = await loadImage(imgUrl('image', { id: S.colour.variant }));
+      S.images.front = await loadImage(imgUrl('image', imgParams('front')));
       S.points.front = savedPoints('front') || detect(S.images.front);
     } catch (e) { status(e.message, 'err'); }
     loadBack();
@@ -135,7 +151,7 @@
 
   async function loadBack() {
     try {
-      S.images.back = await loadImage(imgUrl('back_image', { tmpl: S.product.id, colour: S.colour.name, sku: S.product.sku, t: Date.now() }));
+      S.images.back = await loadImage(imgUrl('image', { ...imgParams('back'), t: Date.now() }));
       S.points.back = savedPoints('back') || detect(S.images.back);
     } catch (e) { S.images.back = null; }
     render();
@@ -145,10 +161,10 @@
   function renderDocs() {
     const d = $('#docs');
     d.innerHTML = '';
-    if (!S.product.documents.length) { d.innerHTML = '<span class="muted small">Keine Maßtabelle in Odoo hinterlegt</span>'; return; }
-    for (const doc of S.product.documents) {
+    if (!S.product.sizechartFiles.length) { d.innerHTML = '<span class="muted small">Keine Größentabelle am FTP</span>'; return; }
+    for (const doc of S.product.sizechartFiles) {
       const a = document.createElement('a');
-      a.href = imgUrl('document', { id: doc.id, tmpl: S.product.id });
+      a.href = doc.url;
       a.target = '_blank';
       a.rel = 'noopener';
       a.textContent = doc.name;
@@ -158,8 +174,7 @@
   function renderChart() {
     const g = $('#chartGrid');
     g.innerHTML = '';
-    const sizes = S.product.sizes.length ? S.product.sizes : ['M'];
-    for (const s of sizes) {
+    for (const s of productSizes()) {
       const key = P.normSize(s);
       const l = document.createElement('label');
       if (s === S.size) l.className = 'current';
@@ -174,14 +189,14 @@
   }
   // Maßtabelle automatisch lesen: zuerst PDFs (Server), dann Bilder per Texterkennung im Browser
   async function suggestChart(silent) {
-    const tmpl = S.product.id;
+    const tmpl = S.product.id, b = S.product.brand, m = S.product.model;
     const msg = (t) => { if (S.product && S.product.id === tmpl) $('#chartMsg').textContent = t; };
-    msg('Lese Maßtabelle …');
+    msg('Lese Größentabelle …');
     try {
-      let sizes = (await api('sizechart_suggest', { id: tmpl })).sizes;
+      let sizes = (await api('sizechart_suggest', { b, m })).sizes;
       let source = 'PDF';
       if (!Object.keys(sizes).length) {
-        const imgs = await api('sizechart_images', { id: tmpl });
+        const imgs = S.product.sizechartFiles.filter(f => !f.pdf);
         for (const im of imgs) {
           msg(`Texterkennung: ${im.name} …`);
           const text = await ocr(im.url);
@@ -192,8 +207,8 @@
       if (S.product.id !== tmpl) return;
       if (Object.keys(sizes).length) {
         S.sizechart = sizes;
-        renderChart(); render();
-        await api('sizechart_save', {}, { tmpl, sizes });
+        renderSizes(); renderChart(); render();
+        await api('sizechart_save', {}, { b, m, sizes });
         msg(`Aus ${source} übernommen und gespeichert. Bitte kurz mit der Tabelle vergleichen.`);
       } else {
         msg('Keine Werte automatisch gefunden. Bitte aus der Maßtabelle oben abtippen (halbe Brustweite) und speichern.');
@@ -226,14 +241,14 @@
     return data.text;
   }
   $('#chartSave').addEventListener('click', async () => {
-    try { await api('sizechart_save', {}, { tmpl: S.product.id, sizes: S.sizechart }); $('#chartMsg').textContent = 'Gespeichert.'; }
+    try { await api('sizechart_save', {}, { b: S.product.brand, m: S.product.model, sizes: S.sizechart }); renderSizes(); renderChart(); render(); $('#chartMsg').textContent = 'Gespeichert.'; }
     catch (e) { $('#chartMsg').textContent = e.message; }
   });
   const halfChest = () => S.sizechart[P.normSize(S.size)];
 
   // --- Kalibrierpunkte -------------------------------------------------------
   function calibKey(view) {
-    return view === 'front' ? `${S.product.id}:${S.colour.variant}:front` : `${S.product.id}:${slug(S.colour.name)}:back`;
+    return `${slug(S.product.id)}:${slug(S.colour.name)}:${view}`;
   }
   function savedPoints(view) { return S.product.calibration?.[calibKey(view)] || null; }
   function detect(img) {
@@ -311,7 +326,7 @@
     const f = e.target.files[0];
     if (!f || !S.product) return;
     const fd = new FormData();
-    fd.append('file', f); fd.append('tmpl', S.product.id); fd.append('colour', S.colour.name);
+    fd.append('file', f); fd.append('b', S.product.brand); fd.append('m', S.product.model); fd.append('colour', S.colour.name);
     try { await api('back_upload', {}, fd); delete (S.product.calibration || {})[calibKey('back')]; await loadBack(); }
     catch (err) { status(err.message, 'err'); }
     e.target.value = '';
@@ -491,7 +506,7 @@
 
   // --- Export ----------------------------------------------------------------
   function baseName() {
-    return ['mockup', S.product?.sku || S.product?.id, slug(S.colour?.name || ''), S.size].filter(Boolean).join('_');
+    return ['mockup', slug(S.product?.model || ''), slug(S.colour?.name || ''), S.size].filter(Boolean).join('_');
   }
   function usedViews() {
     const v = new Set(S.placements.map(p => P.POSITIONS[p.position].view));
@@ -546,7 +561,7 @@
       ['Angebot / Auftrag', $('#reference').value || '–'],
       ['Datum', today],
       ['Artikel', articleName()],
-      ['Artikelnummer', S.product.sku || '–'],
+      ['Modell', `${S.product.brand} ${S.product.model}`],
       ['Farbe / Größe', `${S.colour.name} / ${S.size}`],
     ];
     let y = 34;

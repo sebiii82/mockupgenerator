@@ -5,21 +5,6 @@ return [
     // Passwort für den Zugang zur App (einfacher Schutz für das Team)
     'app_password' => 'bitte-aendern',
 
-    // Odoo (nur lesender Zugriff)
-    'odoo' => [
-        'url'      => 'https://stick1.odoo.com',
-        'db'       => 'stick1',           // Datenbankname (bei Odoo.com meist die Subdomain)
-        'login'    => 'info@stick.at',
-        'api_key'  => 'ODOO-API-KEY',      // Odoo: Einstellungen > Benutzer > Konto-Sicherheit > API-Schlüssel
-        'company_id' => 2,                // Stick.at
-    ],
-
-    // Namen der Varianten-Attribute in Odoo (Kleinbuchstaben, mehrere Schreibweisen möglich)
-    'attributes' => [
-        'colour' => ['colour', 'color', 'farbe'],
-        'size'   => ['size', 'größe', 'groesse'],
-    ],
-
     // Positionsregeln (cm). Größen in Reihenfolge; Damen = Herren.
     'rules' => [
         'size_order'     => ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', '5XL', '6XL'],
@@ -45,11 +30,10 @@ return [
         'logo_file' => 'assets/stickat-logo.png', // optional, PNG
     ],
 
-    // Cotton Classics Bilddatenbank (FTP): flache Rückenansichten und PDF-Größentabellen.
-    // Ordner: {base_dir}/{Marke aus Odoo}/{Modell}/Packshot  bzw.  .../Groessentabelle
+    // Cotton Classics Bilddatenbank (FTP): einzige Quelle für Artikel, Packshots und Größentabellen.
+    // Ordner: {base_dir}/{Marke}/{Modell}/Packshot  bzw.  .../Groessentabelle
     // Dateien: "(PS) (02.8010) - Daiber 8010 [black] [Rücken] (1).jpg"
     'ftp' => [
-        'enabled'  => false,
         'host'     => '',
         'port'     => 21,
         'ssl'      => false,

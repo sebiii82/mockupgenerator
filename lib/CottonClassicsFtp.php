@@ -12,7 +12,9 @@ class CottonClassicsFtp
 {
     public const VIEW_PATTERNS = [
         'front' => '(front|vorne)',
-        'back'  => '(r(ü|ue|\x{00fc}|\xfc|u)cken|back|hinten)',
+        // "Rücken" kommt je nach FTP-Server als UTF-8, zerlegtes ü (u + ¨), Latin-1, CP850 oder "R?cken":
+        // darum zwischen R und cken beliebige 1–6 Zeichen zulassen
+        'back'  => '(r[^\]\s]{1,6}cken|back|hinten)',
     ];
 
     private array $cfg;
@@ -93,7 +95,7 @@ class CottonClassicsFtp
      */
     public static function parsePackshots(array $files): array
     {
-        $views = ['front' => '/^(front|vorne)$/i', 'back' => '/^(r(ü|ue|u)cken|back|hinten)$/iu',
+        $views = ['front' => '/^(front|vorne)$/i', 'back' => '/^(r[^\]\s]{1,6}cken|back|hinten)$/iu',
                   'left' => '/^links$/i', 'right' => '/^rechts$/i'];
         $title = ''; $colours = [];
         foreach ($files as $f) {

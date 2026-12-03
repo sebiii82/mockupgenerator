@@ -120,6 +120,15 @@ try {
             if (!$remote) fail(404, $view === 'back' ? 'Keine Rückenansicht vorhanden' : 'Kein Packshot vorhanden');
             sendFile(fetchCached($ftp, $remote), null);
 
+        case 'debug_files':
+            // Fehlersuche: Dateinamen im Packshot-Ordner, wie der FTP sie liefert (mit Hex der Ansicht)
+            [$b, $m] = productKey($_GET);
+            json(array_map(function ($f) {
+                $base = basename($f);
+                preg_match_all('/\[([^\]]*)\]/', $base, $mm);
+                return ['name' => CottonClassicsFtp::utf8($base), 'brackets_hex' => array_map('bin2hex', $mm[1])];
+            }, $ftp->packshotFiles($b, $m)));
+
         case 'chart_file':
             // Datei aus dem Ordner Groessentabelle; nur Dateien, die dort für diesen Artikel gelistet sind
             [$b, $m] = productKey($_GET);

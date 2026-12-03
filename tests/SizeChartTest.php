@@ -18,4 +18,15 @@ check('Deutsch: S = 48', ($r['S'] ?? null) === 48.0);
 
 check('Kein Treffer ohne Brust-Zeile', SizeChart::parseHalfChest("XS S M L Länge 60 62 64 66") === []);
 
+// Texterkennung einer J&N/Daiber-Größentabelle (Bild vom Cotton-Classics-FTP)
+$ocr = "measurements in S M L XL XXL 3XL\ncm\n1/2 chest: 48,00 cm 52,00 cm 56,00 cm 60,00 cm 64,00 cm 68,00 cm\n1/2 bottom width: 48,00 cm 52,00 cm 56,00 cm 60,00 cm 64,00 cm 68,00 cm\nlength from 70,00 cm 72,00 cm 74,00 cm 76,00 cm 78,00 cm 84,00 cm\nshoulder:\nsleeve length: 22,00 cm 23,00 cm 24,00 cm 25,00 cm 26,00 cm 28,00 cm";
+$r = SizeChart::parseHalfChest($ocr);
+check('OCR Daiber 8010: 6 Größen', count($r) === 6);
+check('OCR Daiber 8010: M = 52', ($r['M'] ?? null) === 52.0);
+check('OCR Daiber 8010: 3XL = 68', ($r['3XL'] ?? null) === 68.0);
+check('Komma mit zwei Stellen: 52,50', (SizeChart::parseHalfChest("S M 1/2 chest: 48,25 cm 52,50 cm")['M'] ?? null) === 52.5);
+
+$real = "measurements in Ss Mm L XL XXL 3XL\ncm\n\n1/2 chest: 48,00 cm 52,00 em 56,00 cm 60,00 cm 64,00 cm 68,00 cm\n1/2 bottom width: 48,00 cm 52,00 cm";
+check('Echte OCR-Ausgabe ("Ss Mm", "em")', (SizeChart::parseHalfChest($real)['S'] ?? null) === 48.0 && (SizeChart::parseHalfChest($real)['3XL'] ?? null) === 68.0);
+
 exit($fail ? 1 : 0);

@@ -29,7 +29,8 @@ class SizeChart
         $joined = implode(' ', $tokens);
         if (!preg_match(self::CHEST_LABELS, $joined, $m, PREG_OFFSET_CAPTURE)) return [];
         $after = substr($joined, $m[0][1] + strlen($m[0][0]));
-        preg_match_all('/(?<![\w.])(\d{2,3}(?:[.,]\d)?)(?![\w.])/', $after, $nums);
+        // Zahlen wie 45.5, 48,00 oder 52 (Einheiten wie "cm" dazwischen werden übersprungen)
+        preg_match_all('/(?<![\w.,])(\d{2,3}(?:[.,]\d{1,2})?)(?![\w.,]?\d)/', $after, $nums);
         $values = array_slice($nums[1], 0, count($sizes));
         if (count($values) < count($sizes)) return [];
 
@@ -45,8 +46,10 @@ class SizeChart
 
     public static function norm(string $t): string
     {
-        $t = strtoupper(trim($t, " \t\n\r\0\x0B.,;:()"));
+        $t = strtoupper(trim($t, " \t\n\r\0\x0B.,;:()|"));
         if ($t === '2XL') return 'XXL';
+        // Texterkennung liest fette Einzelbuchstaben oft doppelt ("Ss", "Mm")
+        if (preg_match('/^([SML])\1$/', $t, $m)) return $m[1];
         return $t;
     }
 }

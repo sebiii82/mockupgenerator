@@ -173,7 +173,13 @@
       for (let x = start; (x - top.x) * dir > 0; x -= dir) {
         const inner = x - dir * step;
         if (topY[x] === Infinity || topY[inner] === Infinity) continue;
-        if (topY[x] - topY[inner] > rise) return { x: x, y: topY[x], step: true };
+        if (topY[x] - topY[inner] > rise) {
+          // Fuß der Kragenstufe gefunden. Der umgelegte Kragen liegt noch ein Stück auf der Schulter auf,
+          // die Naht sitzt darunter: um ~3/4 der Kragenhöhe tiefer und etwas nach außen
+          // (abgestimmt am J&N 8010 Polo nach Vorgabe von stick.at).
+          const stepH = Math.max(0, topY[x] - top.y);
+          return { x: Math.round(x + dir * stepH * 0.35), y: Math.round(topY[x] + stepH * 0.75), step: true };
+        }
       }
       return top;
     }

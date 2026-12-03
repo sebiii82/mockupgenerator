@@ -91,8 +91,10 @@ class CottonClassicsFtp
     private function listDir(string $dir): array
     {
         $cache = $this->cacheDir . '/ftp_' . md5($dir) . '.json';
-        if (is_file($cache) && filemtime($cache) > time() - 86400) {
-            return json_decode((string)file_get_contents($cache), true) ?: [];
+        if (is_file($cache)) {
+            $list = json_decode((string)file_get_contents($cache), true) ?: [];
+            // gefüllte Listen einen Tag, leere nur eine Stunde merken (Ordner kann später befüllt werden)
+            if (filemtime($cache) > time() - ($list ? 86400 : 3600)) return $list;
         }
         $c = $this->connect();
         if (!$c) return [];

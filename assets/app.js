@@ -172,20 +172,59 @@
       g.appendChild(l);
     }
   }
+  // Maßtabelle automatisch lesen: zuerst PDFs (Server), dann Bilder per Texterkennung im Browser
   async function suggestChart(silent) {
-    $('#chartMsg').textContent = 'Lese Maßtabelle …';
+    const tmpl = S.product.id;
+    const msg = (t) => { if (S.product && S.product.id === tmpl) $('#chartMsg').textContent = t; };
+    msg('Lese Maßtabelle …');
     try {
-      const r = await api('sizechart_suggest', { id: S.product.id });
-      if (Object.keys(r.sizes).length) {
-        S.sizechart = r.sizes;
-        renderChart(); render();
-        $('#chartMsg').textContent = 'Aus PDF übernommen. Bitte kurz prüfen und speichern.';
-      } else {
-        $('#chartMsg').textContent = 'Keine Werte automatisch gefunden. Bitte aus der Maßtabelle oben abtippen (halbe Brustweite).';
+      let sizes = (await api('sizechart_suggest', { id: tmpl })).sizes;
+      let source = 'PDF';
+      if (!Object.keys(sizes).length) {
+        const imgs = await api('sizechart_images', { id: tmpl });
+        for (const im of imgs) {
+          msg(`Texterkennung: ${im.name} …`);
+          const text = await ocr(im.url);
+          sizes = (await api('sizechart_parse', {}, { text })).sizes;
+          if (Object.keys(sizes).length) { source = 'Bild (Texterkennung)'; break; }
+        }
       }
-    } catch (e) { $('#chartMsg').textContent = silent ? '' : e.message; }
+      if (S.product.id !== tmpl) return;
+      if (Object.keys(sizes).length) {
+        S.sizechart = sizes;
+        renderChart(); render();
+        await api('sizechart_save', {}, { tmpl, sizes });
+        msg(`Aus ${source} übernommen und gespeichert. Bitte kurz mit der Tabelle vergleichen.`);
+      } else {
+        msg('Keine Werte automatisch gefunden. Bitte aus der Maßtabelle oben abtippen (halbe Brustweite) und speichern.');
+      }
+    } catch (e) { msg(silent ? '' : e.message); }
   }
   $('#chartSuggest').addEventListener('click', () => suggestChart(false));
+
+  let ocrWorker = null;
+  async function ocr(url) {
+    if (!ocrWorker) {
+      ocrWorker = await Tesseract.createWorker('eng', 1, {
+        workerPath: 'assets/vendor/tesseract/worker.min.js',
+        corePath: 'assets/vendor/tesseract/tesseract-core-simd-lstm.wasm.js',
+        langPath: 'assets/vendor/tesseract',
+        gzip: true,
+        cacheMethod: 'none',
+      });
+    }
+    // kleine 72-dpi-Tabellen vergrößern, das verbessert die Erkennung deutlich
+    const img = await loadImage(url);
+    const k = Math.max(1, Math.min(4, 2400 / img.naturalWidth));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(img, 0, 0, c.width, c.height);
+    const { data } = await ocrWorker.recognize(c);
+    return data.text;
+  }
   $('#chartSave').addEventListener('click', async () => {
     try { await api('sizechart_save', {}, { tmpl: S.product.id, sizes: S.sizechart }); $('#chartMsg').textContent = 'Gespeichert.'; }
     catch (e) { $('#chartMsg').textContent = e.message; }

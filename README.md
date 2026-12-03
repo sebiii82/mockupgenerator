@@ -8,8 +8,9 @@ sowie ein Freigabe-PDF im stick.at-Stil erzeugt. Odoo wird **nur gelesen**.
 1. Artikel in Odoo suchen (Name, Artikelnummer, Marke), Farbe und Größe wählen.
    Der Packshot ist das Variantenbild aus Odoo (flache Vorderseite, eins pro Farbe).
 2. **Maßtabelle:** Die halbe Brustweite pro Größe kommt aus der Maßtabelle am Artikel.
-   PDF-Datenblätter werden automatisch gelesen (braucht `pdftotext` auf dem Server).
-   Bei JPG-Tabellen den Wert einmal abtippen und speichern. Er bleibt in der App gespeichert, nicht in Odoo.
+   PDF-Datenblätter liest der Server (braucht `pdftotext`), Bild-Tabellen (JPG/PNG aus Odoo oder vom
+   Cotton-Classics-FTP) liest der Browser per Texterkennung (tesseract.js, liegt in `assets/vendor/tesseract`).
+   Die Werte werden einmal pro Artikel gespeichert (in der App, nicht in Odoo) und sind jederzeit korrigierbar.
 3. **Maßstab:** Breite der Brustlinie im Bild (Pixel) ÷ halbe Brustweite (cm) = Pixel pro cm.
    Die Punkte werden automatisch erkannt und lassen sich unter „Punkte anpassen“ verschieben.
    Ein aufgesetzter Kragen (Polo) zählt nicht: Der Schulterpunkt liegt am Fuß des Kragens auf der Schulterlinie.
@@ -72,4 +73,4 @@ node tests/placement.test.js     # Positionsregeln und Auto-Erkennung
 php -S 127.0.0.1:8080            # lokal starten (config.php nötig)
 ```
 
-Verwendete Bibliothek: [jsPDF](https://github.com/parallax/jsPDF) 4.2.1 (MIT), lokal unter `assets/vendor/`.
+Verwendete Bibliotheken (lokal unter `assets/vendor/`): [jsPDF](https://github.com/parallax/jsPDF) 4.2.1 (MIT), [tesseract.js](https://github.com/naptha/tesseract.js) 7.0.0 (Apache-2.0) mit englischen Sprachdaten.

@@ -109,6 +109,46 @@ try {
             $tmplId = (int)($_GET['id'] ?? 0);
             json(['sizes' => suggestSizeChart($odoo, $tmplId, $cfg)]);
 
+        case 'sizechart_images':
+            // Bild-Maßtabellen (JPG/PNG/WebP) für die Texterkennung im Browser: Odoo-Dokumente, dann FTP
+            $tmplId = (int)($_GET['id'] ?? 0);
+            $out = [];
+            $docs = $odoo->searchRead('product.document',
+                [['res_model', '=', 'product.template'], ['res_id', '=', $tmplId], ['mimetype', 'in', ['image/jpeg', 'image/png', 'image/webp']]],
+                ['name', 'ir_attachment_id'], 5);
+            foreach ($docs as $d) {
+                $out[] = ['name' => $d['name'], 'url' => 'api.php?' . http_build_query(['action' => 'document', 'id' => $d['ir_attachment_id'][0], 'tmpl' => $tmplId])];
+            }
+            if (!empty($cfg['ftp']['enabled'])) {
+                [$brand, $model] = ftpKeys($odoo, $tmplId);
+                $ftp = new CottonClassicsFtp($cfg['ftp'], DATA . '/cache');
+                foreach ($ftp->sizeChartFiles($brand, $model) as $remote) {
+                    if (!preg_match('/\.(jpe?g|png|webp)$/i', $remote)) continue;
+                    $out[] = ['name' => basename($remote), 'url' => 'api.php?' . http_build_query(['action' => 'ftp_chart', 'tmpl' => $tmplId, 'f' => md5($remote)])];
+                }
+            }
+            json($out);
+
+        case 'ftp_chart':
+            // Bild aus dem FTP-Ordner Groessentabelle; nur Dateien, die dort für diesen Artikel gelistet sind
+            $tmplId = (int)($_GET['tmpl'] ?? 0);
+            $hash = preg_replace('/[^a-f0-9]/', '', (string)($_GET['f'] ?? ''));
+            if (empty($cfg['ftp']['enabled']) || strlen($hash) !== 32) fail(404, 'Nicht gefunden');
+            $local = DATA . "/cache/ftp_$hash.img";
+            if (!is_file($local)) {
+                [$brand, $model] = ftpKeys($odoo, $tmplId);
+                $ftp = new CottonClassicsFtp($cfg['ftp'], DATA . '/cache');
+                $remote = null;
+                foreach ($ftp->sizeChartFiles($brand, $model) as $r) if (md5($r) === $hash) $remote = $r;
+                if (!$remote || !$ftp->download($remote, $local)) fail(404, 'Nicht gefunden');
+            }
+            sendFile($local, detectMime($local));
+
+        case 'sizechart_parse':
+            // Text aus der Texterkennung auswerten
+            $text = (string)(body()['text'] ?? '');
+            json(['sizes' => SizeChart::parseHalfChest(mb_substr($text, 0, 20000))]);
+
         case 'sizechart_save':
             $b = body();
             $tmplId = (int)($b['tmpl'] ?? 0);

@@ -30,7 +30,8 @@ check('Front (1) vor (2)', str_ends_with($info['colours']['white']['front'], '(1
 check('Ordnerliste ohne Dateien', CottonClassicsFtp::dirsOnly(['/x/8010', '/x/8008B', '/x/readme.txt', '/x/..']) === ['8008B', '8010']);
 
 // Umlaut-Varianten, wie FTP-Server sie liefern können
-foreach (['NFD' => "Ru\u{0308}cken", 'CP850' => "R\x81cken", 'Fragezeichen' => 'R?cken', 'ue' => 'Ruecken', 'Back' => 'Back'] as $label => $v) {
+check('Varianten für �', in_array('/x/[R' . "\xC3\xBC" . 'cken].jpg', CottonClassicsFtp::nameVariants("/x/[R\u{FFFD}cken].jpg"), true));
+foreach (['Ersatzzeichen' => "R\u{FFFD}cken", 'NFD' => "Ru\u{0308}cken", 'CP850' => "R\x81cken", 'Fragezeichen' => 'R?cken', 'ue' => 'Ruecken', 'Back' => 'Back'] as $label => $v) {
     $f = ["/x/(PS) (02.8010) - Daiber  8010 [navy] [$v] (1).jpg", '/x/(PS) (02.8010) - Daiber  8010 [navy] [Front] (1).jpg'];
     check("Rücken als $label", CottonClassicsFtp::matchPackshot($f, 'navy', 'back') === $f[0]
         && isset(CottonClassicsFtp::parsePackshots($f)['colours']['navy']['back']));

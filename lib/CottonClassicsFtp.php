@@ -132,9 +132,30 @@ class CottonClassicsFtp
         $c = $this->connect();
         if (!$c) return false;
         $tmp = $local . '.part';
-        $ok = @ftp_get($c, $tmp, $remote, FTP_BINARY);
+        $ok = false;
+        // Liefert der Server Umlaute als "�" (U+FFFD), ist die Datei unter diesem Namen nicht abrufbar:
+        // dann die üblichen Schreibweisen von ü durchprobieren, erst im UTF-8-Modus, dann ohne.
+        foreach ([true, false] as $utf8) {
+            if (!$utf8) {
+                if (!str_contains($remote, "\xEF\xBF\xBD")) break;
+                @ftp_raw($c, 'OPTS UTF8 OFF');
+            }
+            foreach (self::nameVariants($remote) as $name) {
+                if ($ok = @ftp_get($c, $tmp, $name, FTP_BINARY)) break 2;
+            }
+        }
         if ($ok) rename($tmp, $local); else @unlink($tmp);
         return $ok;
+    }
+
+    /** Originalname plus Varianten, in denen "�" durch ü in verschiedenen Kodierungen ersetzt ist. */
+    public static function nameVariants(string $remote): array
+    {
+        $out = [$remote];
+        if (str_contains($remote, "\xEF\xBF\xBD")) {
+            foreach (["\xC3\xBC", "\xFC", "\x81", "u\xCC\x88", 'ue'] as $u) $out[] = str_replace("\xEF\xBF\xBD", $u, $remote);
+        }
+        return $out;
     }
 
     private function path(string $brand, string $model, string $sub): string
@@ -167,6 +188,7 @@ class CottonClassicsFtp
             : @ftp_connect($this->cfg['host'], (int)$this->cfg['port'], 20);
         if (!$c) return null;
         if (!@ftp_login($c, $this->cfg['user'], $this->cfg['password'])) { @ftp_close($c); return null; }
+        @ftp_raw($c, 'OPTS UTF8 ON');
         ftp_pasv($c, true);
         return $this->conn = $c;
     }

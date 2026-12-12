@@ -107,6 +107,8 @@
       p.colours.forEach((c, i) => cSel.add(new Option(c.name + (c.back ? '' : ' (ohne Rückenbild)'), i)));
       S.size = null;
       renderSizes();
+      S.chartDoc = null;
+      api('sizechart_doc', { b, m }).then(d => { if (S.product === p) { S.chartDoc = d; renderDocs(); } }).catch(() => {});
       renderDocs();
       renderChart();
       $('#chartSection').classList.remove('hidden');
@@ -161,7 +163,17 @@
   function renderDocs() {
     const d = $('#docs');
     d.innerHTML = '';
-    if (!S.product.sizechartFiles.length) { d.innerHTML = '<span class="muted small">Keine Größentabelle am FTP</span>'; return; }
+    const cd = S.chartDoc;
+    if (cd && cd.source === 'Odoo') {
+      const a = document.createElement('a');
+      a.href = cd.url; a.target = '_blank'; a.rel = 'noopener'; a.className = 'odoo';
+      a.textContent = 'Odoo: ' + cd.name; a.title = 'Diese Größentabelle kommt ins Freigabe-PDF';
+      d.appendChild(a);
+    }
+    if (cd && cd.odoo_error) {
+      const e = document.createElement('span'); e.className = 'muted small'; e.textContent = cd.odoo_error; d.appendChild(e);
+    }
+    if (!S.product.sizechartFiles.length) { d.insertAdjacentHTML('beforeend', '<span class="muted small">Keine Größentabelle am FTP</span>'); return; }
     for (const doc of S.product.sizechartFiles) {
       const a = document.createElement('a');
       a.href = doc.url;
@@ -363,9 +375,9 @@
       if (r.error) continue;
       if (p.logo) g.drawImage(p.logo.img, r.x, r.y, r.w, r.h);
       else {
-        g.save(); g.fillStyle = 'rgba(200,16,46,.15)'; g.strokeStyle = '#c8102e'; g.lineWidth = 1.5 * u;
+        g.save(); g.fillStyle = 'rgba(72,151,185,.15)'; g.strokeStyle = '#4897b9'; g.lineWidth = 1.5 * u;
         g.setLineDash([4 * u, 3 * u]); g.fillRect(r.x, r.y, r.w, r.h); g.strokeRect(r.x, r.y, r.w, r.h);
-        g.fillStyle = '#c8102e'; g.font = `${12 * u}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillStyle = '#4897b9'; g.font = `${12 * u}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
         g.fillText('Logo', r.x + r.w / 2, r.y + r.h / 2); g.restore();
       }
       if (opts.dimensions) drawDimensions(g, r, u);
@@ -523,6 +535,9 @@
     try { await exportPdf(); } catch (e) { status('PDF-Fehler: ' + e.message, 'err'); }
   });
 
+  // --- Freigabe-PDF im stick.at-CI ---------------------------------------------
+  // Aufbau wie die Odoo-Belege: Logo oben links, Titel rechts, Fußzeile mit Firmendaten in vier Spalten.
+  // Seite 2: Größentabelle des Artikels (Odoo-Produktdokument, sonst Cotton-Classics-FTP).
   async function exportPdf() {
     const views = usedViews();
     if (!views.length) { status('Bitte zuerst ein Logo platzieren.', 'warn'); return; }
@@ -531,99 +546,192 @@
     if (S.placements.some(p => P.POSITIONS[p.position].view === 'back') && !S.images.back) {
       status('PDF nicht möglich: Für das Rücken-Logo fehlt die Rückenansicht. Bitte unter "Hinten" hochladen.', 'err'); return;
     }
+    status('PDF wird erstellt …');
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ unit: 'mm', format: 'a4' });
     const ci = S.config.ci;
-    const W = 210, M = 15;
-    const accent = hexToRgb(ci.accent || '#c8102e'), dark = hexToRgb(ci.color || '#1a1a1a');
+    const W = 210, M = 18, CW = W - 2 * M;
+    const C = {
+      navy: hexToRgb(ci.color || '#0a2d40'), blue: hexToRgb(ci.accent || '#4897b9'), muted: hexToRgb(ci.muted || '#f4fdfd'),
+      grey: [96, 108, 122], line: [218, 226, 232], white: [255, 255, 255],
+    };
+    const F = await pdfFonts(doc);
+    const logo = ci.has_logo ? await loadImage('api.php?action=ci_logo').then(toDataUrl).catch(() => null) : null;
+    const logoImg = logo ? await loadImage(logo) : null;
+    const chart = await sizeChartForPdf();
+    const today = new Date().toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    const ref = $('#reference').value.trim();
 
-    // Kopf
-    doc.setFillColor(...dark); doc.rect(0, 0, W, 24, 'F');
-    let lx = M;
-    if (ci.has_logo) {
-      try {
-        const logo = await loadImage('api.php?action=ci_logo');
-        const h = 12, w = Math.min(50, h * logo.naturalWidth / logo.naturalHeight);
-        doc.addImage(toDataUrl(logo), 'PNG', M, 6, w, h); lx = M + w + 6;
-      } catch (e) { /* ohne Logo weiter */ }
-    }
-    doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(16);
-    doc.text('Freigabe Mockup', lx, 15);
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
-    doc.text([ci.company, ci.web, ci.email].filter(Boolean).join('  ·  '), W - M, 15, { align: 'right' });
-    doc.setFillColor(...accent); doc.rect(0, 24, W, 1.2, 'F');
+    const font = (kind, size, color) => {
+      if (kind === 'head') doc.setFont(F.head, 'bold');
+      else doc.setFont(F.body, kind === 'bold' ? 'bold' : 'normal');
+      doc.setFontSize(size);
+      doc.setTextColor(...(color || C.navy));
+    };
+    const header = (title, sub) => {
+      if (logoImg) {
+        const h = 13, w = h * logoImg.naturalWidth / logoImg.naturalHeight;
+        doc.addImage(logo, 'PNG', M, 11, w, h);
+      } else { font('head', 20); doc.text(ci.company || 'stick.at', M, 21); }
+      font('head', 16); doc.text(title, W - M, 18, { align: 'right' });
+      font('body', 8.5, C.grey); doc.text(sub, W - M, 23.5, { align: 'right' });
+      doc.setDrawColor(...C.blue); doc.setLineWidth(0.6); doc.line(M, 30, W - M, 30);
+      doc.setLineWidth(0.2);
+    };
 
-    // Eckdaten
-    doc.setTextColor(...dark);
-    const today = new Date().toLocaleDateString('de-AT');
+    // ---------- Seite 1: Freigabe ----------
+    header('Freigabe Mockup', [`Datum ${today}`, ref ? `Angebot / Auftrag ${ref}` : null].filter(Boolean).join('  ·  '));
+
     const info = [
       ['Kunde', $('#customer').value || '–'],
-      ['Angebot / Auftrag', $('#reference').value || '–'],
-      ['Datum', today],
-      ['Artikel', articleName()],
+      ['Artikel', articleName().replace(/^[^|]*\|\s*\S+\s*[-–]\s*/, '')],
+      ['Angebot / Auftrag', ref || '–'],
       ['Modell', `${S.product.brand} ${S.product.model}`],
+      ['Datum', today],
       ['Farbe / Größe', `${S.colour.name} / ${S.size}`],
     ];
-    let y = 34;
-    doc.setFontSize(9);
+    let y = 35;
+    doc.setFillColor(...C.muted); doc.setDrawColor(...C.line); doc.roundedRect(M, y, CW, 25, 2, 2, 'FD');
     info.forEach(([k, v], i) => {
-      const col = i % 2, x = M + col * 92, yy = y + Math.floor(i / 2) * 8;
-      doc.setTextColor(120); doc.text(k, x, yy);
-      doc.setTextColor(...dark); doc.text(doc.splitTextToSize(String(v), 58).slice(0, 2), x + 30, yy);
+      const x = M + 5 + (i % 2) * (CW / 2), yy = y + 7 + Math.floor(i / 2) * 6.5;
+      font('body', 7.5, C.grey); doc.text(k.toUpperCase(), x, yy);
+      font('bold', 9); doc.text(doc.splitTextToSize(String(v), CW / 2 - 38)[0], x + 32, yy);
     });
-    y += Math.ceil(info.length / 2) * 8 + 4;
+    y += 31;
 
     // Mockup-Bilder
-    const boxW = views.length === 2 ? (W - 2 * M - 6) / 2 : W - 2 * M - 40;
-    const boxH = 120;
+    const boxW = views.length === 2 ? (CW - 6) / 2 : CW - 40;
+    const boxH = 116;
     let x = views.length === 2 ? M : (W - boxW) / 2;
     for (const v of views) {
       const c = document.createElement('canvas');
       drawScene(c, v, { guides: false, handles: false, dimensions: true });
-      const ratio = Math.min(boxW / c.width, boxH / c.height);
+      const ratio = Math.min((boxW - 6) / c.width, (boxH - 12) / c.height);
       const w = c.width * ratio, h = c.height * ratio;
-      doc.addImage(c.toDataURL('image/jpeg', 0.9), 'JPEG', x + (boxW - w) / 2, y + (boxH - h) / 2, w, h);
-      doc.setDrawColor(226, 224, 220); doc.rect(x, y, boxW, boxH);
-      doc.setFontSize(8); doc.setTextColor(120); doc.text(v === 'front' ? 'Vorderseite' : 'Rückseite', x + 2, y + boxH - 2);
+      doc.setDrawColor(...C.line); doc.roundedRect(x, y, boxW, boxH, 2, 2, 'S');
+      doc.addImage(c.toDataURL('image/jpeg', 0.9), 'JPEG', x + (boxW - w) / 2, y + 9 + (boxH - 12 - h) / 2, w, h);
+      font('bold', 7.5, C.blue); doc.text(v === 'front' ? 'VORDERSEITE' : 'RÜCKSEITE', x + 4, y + 6);
       x += boxW + 6;
     }
-    y += boxH + 8;
+    y += boxH + 9;
 
-    // Tabelle der Veredelungen
-    doc.setFontSize(10); doc.setFont('helvetica', 'bold'); doc.setTextColor(...dark);
-    doc.text('Veredelung', M, y); y += 5;
-    const cols = [['Position', 40], ['Technik', 25], ['Größe (B × H)', 35], ['Abstand unter Kragen', 40], ['Logo', 40]];
-    doc.setFontSize(8.5); doc.setFillColor(241, 239, 236); doc.rect(M, y - 4, W - 2 * M, 6, 'F');
-    let cx = M + 2; cols.forEach(([t, w]) => { doc.text(t, cx, y); cx += w; });
-    doc.setFont('helvetica', 'normal'); y += 6;
+    // Veredelungen
+    font('head', 11); doc.text('Veredelung', M, y); y += 4;
+    const cols = [['Position', 38], ['Technik', 24], ['Größe (B × H)', 34], ['Abstand unter Kragen', 38], ['Logo', 40]];
+    doc.setFillColor(...C.muted); doc.rect(M, y, CW, 6.5, 'F');
+    doc.setDrawColor(...C.blue); doc.line(M, y + 6.5, W - M, y + 6.5);
+    font('bold', 8, C.blue);
+    let cx = M + 2; cols.forEach(([t, w]) => { doc.text(t, cx, y + 4.4); cx += w; });
+    y += 6.5;
+    font('body', 8.5);
     for (const v of views) {
       for (const { p, r } of placementsFor(v)) {
         if (r.error) continue;
         const row = [r.label, p.technique, `${fmt(r.widthCm)} × ${fmt(r.heightCm)} cm`,
           `${fmt(r.distanceCm - (r.raisedCm || 0))} cm`, p.logo ? p.logo.name : '–'];
-        cx = M + 2; row.forEach((t, i) => { doc.text(doc.splitTextToSize(String(t), cols[i][1] - 2)[0], cx, y); cx += cols[i][1]; });
-        doc.setDrawColor(226, 224, 220); doc.line(M, y + 2, W - M, y + 2); y += 6;
+        cx = M + 2; row.forEach((t, i) => { doc.text(doc.splitTextToSize(String(t), cols[i][1] - 3)[0], cx, y + 4.6); cx += cols[i][1]; });
+        doc.setDrawColor(...C.line); doc.line(M, y + 7, W - M, y + 7); y += 7;
       }
     }
     const note = $('#note').value.trim();
-    if (note) { y += 2; doc.setTextColor(120); doc.text('Bemerkung:', M, y); doc.setTextColor(...dark); doc.text(doc.splitTextToSize(note, W - 2 * M - 22), M + 22, y); y += 8; }
+    if (note) {
+      y += 5; font('body', 8, C.grey); doc.text('Bemerkung', M, y);
+      font('body', 8.5); const lines = doc.splitTextToSize(note, CW - 24).slice(0, 3); doc.text(lines, M + 24, y); y += lines.length * 4;
+    }
 
     // Hinweis + Unterschrift
-    y = Math.max(y + 4, 250);
-    doc.setFontSize(7.5); doc.setTextColor(120);
-    doc.text(doc.splitTextToSize('Darstellung maßstabsgetreu nach Maßtabelle des Herstellers. Farben und Details können am Bildschirm abweichen. ' +
-      'Bitte Position, Größe und Schreibweise prüfen und unterschrieben retournieren. Mit der Freigabe geht der Auftrag in Produktion.', W - 2 * M), M, y);
-    y += 14;
-    doc.setDrawColor(...dark); doc.setTextColor(...dark); doc.setFontSize(9);
-    doc.line(M, y, M + 60, y); doc.line(M + 80, y, W - M, y);
-    doc.text('Datum', M, y + 4); doc.text('Unterschrift Kunde (Freigabe)', M + 80, y + 4);
+    y = Math.max(y + 6, 234);
+    font('body', 7.5, C.grey);
+    doc.text(doc.splitTextToSize('Darstellung maßstabsgetreu nach der Maßtabelle des Herstellers (siehe Größentabelle). Farben und Details ' +
+      'können am Bildschirm und im Ausdruck abweichen. Bitte Position, Größe und Schreibweise prüfen und unterschrieben retournieren. ' +
+      'Mit der Freigabe geht der Auftrag in Produktion.', CW), M, y);
+    y += 20;
+    doc.setDrawColor(...C.navy); doc.line(M, y, M + 60, y); doc.line(M + 80, y, W - M, y);
+    font('body', 8, C.grey); doc.text('Ort, Datum', M, y + 4); doc.text('Unterschrift Kunde (Freigabe)', M + 80, y + 4);
 
-    // Fuß
-    doc.setFillColor(...accent); doc.rect(0, 290, W, 7, 'F');
-    doc.setTextColor(255); doc.setFontSize(7.5);
-    doc.text([ci.company, ci.address, ci.web, ci.email].filter(Boolean).join('  ·  '), W / 2, 294.5, { align: 'center' });
+    // ---------- Seite 2: Größentabelle ----------
+    const values = productSizes().map(s => [s, S.sizechart[P.normSize(s)]]).filter(([, v]) => v);
+    if (chart || values.length) {
+      doc.addPage();
+      header('Größentabelle', `${S.product.brand} ${S.product.model}  ·  Größe ${S.size}`);
+      y = 40;
+      font('head', 12); doc.text(doc.splitTextToSize(articleName(), CW)[0], M, y); y += 5;
+      if (chart) {
+        font('body', 7.5, C.grey); doc.text(`Quelle: ${chart.source}  ·  ${chart.name}`, M, y); y += 5;
+        const maxH = values.length ? 168 : 200;
+        const ratio = Math.min(CW / chart.img.naturalWidth, maxH / chart.img.naturalHeight);
+        const w = chart.img.naturalWidth * ratio, h = chart.img.naturalHeight * ratio;
+        doc.setDrawColor(...C.line); doc.roundedRect(M, y, CW, h + 8, 2, 2, 'S');
+        doc.addImage(toJpeg(chart.img), 'JPEG', M + (CW - w) / 2, y + 4, w, h);
+        y += h + 16;
+      } else { y += 4; }
+      if (values.length) {
+        font('head', 11); doc.text('Halbe Brustweite in cm', M, y);
+        font('body', 7.5, C.grey); doc.text('Grundlage für den Maßstab im Mockup', W - M, y, { align: 'right' });
+        y += 4;
+        const cell = Math.min(22, CW / values.length);
+        values.forEach(([s, v], i) => {
+          const cx = M + i * cell, sel = s === S.size;
+          doc.setFillColor(...(sel ? C.blue : C.muted)); doc.setDrawColor(...C.line);
+          doc.rect(cx, y, cell, 14, 'FD');
+          font('bold', 8, sel ? C.white : C.blue); doc.text(s, cx + cell / 2, y + 5, { align: 'center' });
+          font(sel ? 'bold' : 'body', 9, sel ? C.white : C.navy); doc.text(fmt(v), cx + cell / 2, y + 11, { align: 'center' });
+        });
+      }
+    }
+
+    // ---------- Fußzeile auf jeder Seite (wie Odoo) ----------
+    const pages = doc.getNumberOfPages();
+    const footer = ci.footer || [];
+    for (let i = 1; i <= pages; i++) {
+      doc.setPage(i);
+      font('body', 7, C.grey); doc.text(`Seite ${i} von ${pages}`, W - M, 270, { align: 'right' });
+      doc.setDrawColor(...C.blue); doc.setLineWidth(0.4); doc.line(M, 273, W - M, 273); doc.setLineWidth(0.2);
+      const colW = CW / Math.max(1, footer.length);
+      footer.forEach((col, k) => {
+        (col || []).forEach((t, j) => { font(j === 0 && k === footer.length - 1 ? 'bold' : 'body', 7, j === 0 ? C.navy : C.grey); doc.text(String(t), M + k * colW, 278 + j * 3.6); });
+      });
+    }
 
     doc.save(`${baseName()}_freigabe.pdf`);
+    status('PDF gespeichert.');
+  }
+
+  // Schriften der Homepage (Plus Jakarta Sans für Überschriften, Inter für Text), lokal unter assets/fonts
+  let fontCache = null;
+  async function pdfFonts(doc) {
+    const files = [['Inter-Regular.ttf', 'Inter', 'normal'], ['Inter-SemiBold.ttf', 'Inter', 'bold'], ['PlusJakartaSans-Bold.ttf', 'Jakarta', 'bold']];
+    try {
+      if (!fontCache) {
+        fontCache = await Promise.all(files.map(async ([f]) => {
+          const res = await fetch('assets/fonts/' + f);
+          if (!res.ok) throw new Error(f);
+          return abToB64(await res.arrayBuffer());
+        }));
+      }
+      files.forEach(([f, name, style], i) => { doc.addFileToVFS(f, fontCache[i]); doc.addFont(f, name, style); });
+      return { body: 'Inter', head: 'Jakarta' };
+    } catch (e) {
+      fontCache = null;
+      return { body: 'helvetica', head: 'helvetica' };
+    }
+  }
+  function abToB64(buf) {
+    const b = new Uint8Array(buf); let s = '';
+    for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+  async function sizeChartForPdf() {
+    try {
+      const d = S.chartDoc || await api('sizechart_doc', { b: S.product.brand, m: S.product.model });
+      if (!d || !d.source) return null;
+      return { ...d, img: await loadImage(d.url) };
+    } catch (e) { return null; }
+  }
+  function toJpeg(img) {
+    const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0);
+    return c.toDataURL('image/jpeg', 0.92);
   }
 
   function articleName() {

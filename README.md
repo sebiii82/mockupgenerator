@@ -19,6 +19,18 @@ Vorerst beschränkt auf das Cotton-Classics-Sortiment.
 4. **Logos** hochladen (PNG/SVG mit transparentem Hintergrund), Breite in cm und Position wählen.
 5. **Export:** PNG der aktuellen Ansicht oder Freigabe-PDF mit Bemaßung und Unterschriftsfeld.
 
+## Freigabe-PDF (stick.at-CI)
+
+- **Seite 1:** stick.at-Logo oben links, Titel rechts, Eckdaten (Kunde, Auftrag, Artikel, Farbe/Größe),
+  Mockup mit Bemaßung, Tabelle der Veredelungen, Unterschriftsfeld.
+- **Seite 2:** Größentabelle des Artikels und die halbe Brustweite pro Größe (gewählte Größe hervorgehoben).
+  Die Tabelle kommt aus **Odoo** (Produktdokument am Artikel „Marke | Modell - …“, z. B. „CC Größentabelle GT02.8010“),
+  sonst aus dem FTP-Ordner `Groessentabelle`. PDF-Tabellen werden mit `pdftoppm` in ein Bild umgewandelt.
+- **Fußzeile** auf jeder Seite wie in den Odoo-Belegen: Kontakt, USt, Adresse, Bank (`ci.footer` in `config.php`).
+- **CI wie auf stick.at:** Navy `#0a2d40`, Blau `#4897b9`, helles Aqua `#f4fdfd`; Schriften Plus Jakarta Sans
+  (Überschriften) und Inter (Text). Die Schriften liegen unter `assets/fonts/` (SIL Open Font License) und werden
+  ins PDF eingebettet. Fehlen CI-Werte in `config.php`, nimmt die App diese Standards.
+
 ## Positionsregeln (in `config.php` einstellbar)
 
 | Position | Waagrecht | Senkrecht |
@@ -42,7 +54,9 @@ für das Lesen von PDF-Größentabellen.
 2. `config.sample.php` nach `config.php` kopieren und ausfüllen:
    - `app_password`: Passwort für das Team
    - `ftp`: Host, Benutzer und Passwort für die Cotton-Classics-Bilddatenbank
-   - `ci`: Farben, Kontaktdaten, Logo-Datei (PNG) für das Freigabe-PDF
+   - `ci`: Farben, Kontaktdaten, Fußzeile, Logo-Datei (PNG) für das Freigabe-PDF (optional, Standard ist stick.at)
+   - `odoo` (optional): URL, Datenbank, Benutzer und API-Schlüssel, damit die Größentabelle aus Odoo kommt.
+     Der Zugang wird nur lesend verwendet.
 3. Der Ordner `data/` muss für PHP beschreibbar sein (Cache, Maßtabellen, Punkte, Rückenbilder).
    Er ist per `.htaccess` gegen direkten Zugriff gesperrt.
 4. HTTPS aktivieren (all-inkl: Let's Encrypt im KAS).
@@ -65,8 +79,10 @@ für das Lesen von PDF-Größentabellen.
 ```bash
 php tests/SizeChartTest.php      # Maßtabellen-Erkennung
 php tests/CottonClassicsFtpTest.php  # Dateinamen auf dem FTP
+php tests/OdooClientTest.php     # Auswahl der Größentabelle aus den Odoo-Produktdokumenten
 node tests/placement.test.js     # Positionsregeln und Auto-Erkennung
 php -S 127.0.0.1:8080            # lokal starten (config.php nötig)
 ```
 
 Verwendete Bibliotheken (lokal unter `assets/vendor/`): [jsPDF](https://github.com/parallax/jsPDF) 4.2.1 (MIT), [tesseract.js](https://github.com/naptha/tesseract.js) 7.0.0 (Apache-2.0) mit englischen Sprachdaten.
+Schriften: [Inter](https://github.com/rsms/inter) und [Plus Jakarta Sans](https://github.com/tokotype/PlusJakartaSans) (SIL OFL 1.1), auf Latin-1 reduziert.

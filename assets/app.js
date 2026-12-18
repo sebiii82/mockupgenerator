@@ -568,14 +568,14 @@
       doc.setFontSize(size);
       doc.setTextColor(...(color || C.navy));
     };
-    const header = (title, sub) => {
+    const header = (title, sub, PW = W) => {
       if (logoImg) {
         const h = 13, w = h * logoImg.naturalWidth / logoImg.naturalHeight;
         doc.addImage(logo, 'PNG', M, 11, w, h);
       } else { font('head', 20); doc.text(ci.company || 'stick.at', M, 21); }
-      font('head', 16); doc.text(title, W - M, 18, { align: 'right' });
-      font('body', 8.5, C.grey); doc.text(sub, W - M, 23.5, { align: 'right' });
-      doc.setDrawColor(...C.blue); doc.setLineWidth(0.6); doc.line(M, 30, W - M, 30);
+      font('head', 16); doc.text(title, PW - M, 18, { align: 'right' });
+      font('body', 8.5, C.grey); doc.text(sub, PW - M, 23.5, { align: 'right' });
+      doc.setDrawColor(...C.blue); doc.setLineWidth(0.6); doc.line(M, 30, PW - M, 30);
       doc.setLineWidth(0.2);
     };
 
@@ -644,15 +644,62 @@
     font('body', 7.5, C.grey);
     doc.text(doc.splitTextToSize('Darstellung maßstabsgetreu nach der Maßtabelle des Herstellers (siehe Größentabelle). Farben und Details ' +
       'können am Bildschirm und im Ausdruck abweichen. Bitte Position, Größe und Schreibweise prüfen und unterschrieben retournieren. ' +
-      'Mit der Freigabe geht der Auftrag in Produktion.', CW), M, y);
+      'Mit der Freigabe geht der Auftrag in Produktion. Die Logos in Originalgröße finden Sie auf der Folgeseite.', CW), M, y);
     y += 20;
     doc.setDrawColor(...C.navy); doc.line(M, y, M + 60, y); doc.line(M + 80, y, W - M, y);
     font('body', 8, C.grey); doc.text('Ort, Datum', M, y + 4); doc.text('Unterschrift Kunde (Freigabe)', M + 80, y + 4);
 
-    // ---------- Seite 2: Größentabelle ----------
+    // ---------- Logos in Originalgröße (1:1 beim Druck mit 100 %) ----------
+    const logoItems = views.flatMap(v => placementsFor(v).filter(x => !x.r.error && x.p.logo).map(x => ({ ...x, view: v })));
+    if (logoItems.length) {
+      const startPage = (orient) => {
+        doc.addPage('a4', orient);
+        const PW = doc.internal.pageSize.getWidth();
+        header('Logos in Originalgröße', `${S.product.brand} ${S.product.model}  ·  Größe ${S.size}`, PW);
+        // Kontrollmaß: 10 cm mit cm-Strichen, damit man die Druckgröße prüfen kann
+        font('body', 7.5, C.grey);
+        doc.text('Bitte mit „Tatsächliche Größe“ bzw. 100 % drucken. Das Kontrollmaß muss genau 10 cm lang sein.', M, 37);
+        const rx = M, ry = 43;
+        doc.setDrawColor(...C.navy); doc.setLineWidth(0.25); doc.line(rx, ry, rx + 100, ry);
+        for (let k = 0; k <= 10; k++) doc.line(rx + k * 10, ry - (k % 5 ? 1.5 : 2.5), rx + k * 10, ry);
+        font('bold', 7.5); doc.text('10 cm', rx + 102, ry + 0.8);
+        doc.setLineWidth(0.2);
+        return { PW, y: 54 };
+      };
+      const maxBottom = (orient) => (orient === 'l' ? 210 : 297) - 32;
+      let pg = null, orient = 'p';
+      for (const { p, r, view } of logoItems) {
+        const wMm = r.widthCm * 10, hMm = r.heightCm * 10;
+        const need = hMm + 26;
+        const wantOrient = wMm > CW ? 'l' : 'p';
+        if (!pg || wantOrient !== orient || pg.y + need > maxBottom(orient)) { orient = wantOrient; pg = startPage(orient); }
+        const avail = pg.PW - 2 * M - 14;
+        const scale = Math.min(1, avail / wMm, (maxBottom(orient) - pg.y - 26) / hMm);
+        const w = wMm * scale, h = hMm * scale;
+        font('head', 10.5); doc.text(r.label, M, pg.y);
+        font('body', 8.5, scale < 1 ? [176, 96, 0] : C.grey);
+        doc.text(`${p.technique}  ·  ${fmt(r.widthCm)} × ${fmt(r.heightCm)} cm  ·  ${view === 'front' ? 'Vorderseite' : 'Rückseite'}  ·  ` +
+          (scale < 1 ? `verkleinert auf ${Math.round(scale * 100)} %, passt nicht in Originalgröße aufs Blatt` : 'Originalgröße 1:1'), M, pg.y + 4.5);
+        const x0 = M, y0 = pg.y + 8;
+        // Hintergrund in Textilfarbe, damit helle Logos sichtbar sind; gestrichelter Rahmen = Logo-Außenmaß
+        const bg = garmentColour(view);
+        doc.setFillColor(...bg); doc.rect(x0, y0, w + 8, h + 8, 'F');
+        doc.addImage(logoPng(p.logo, wMm), 'PNG', x0 + 4, y0 + 4, w, h, undefined, 'FAST');
+        doc.setDrawColor(...C.blue); doc.setLineDashPattern([1.2, 1], 0); doc.rect(x0 + 4, y0 + 4, w, h, 'S'); doc.setLineDashPattern([], 0);
+        // Bemaßung unten und rechts
+        doc.setDrawColor(...C.navy); doc.setFillColor(...C.navy);
+        dimLine(doc, x0 + 4, y0 + h + 12, x0 + 4 + w, y0 + h + 12);
+        font('bold', 8); doc.text(`${fmt(r.widthCm)} cm`, x0 + 4 + w / 2, y0 + h + 16, { align: 'center' });
+        dimLine(doc, x0 + w + 12, y0 + 4, x0 + w + 12, y0 + 4 + h);
+        doc.text(`${fmt(r.heightCm)} cm`, x0 + w + 14, y0 + 4 + h / 2 + 1);
+        pg.y = y0 + h + 28;
+      }
+    }
+
+    // ---------- Größentabelle ----------
     const values = productSizes().map(s => [s, S.sizechart[P.normSize(s)]]).filter(([, v]) => v);
     if (chart || values.length) {
-      doc.addPage();
+      doc.addPage('a4', 'p');
       header('Größentabelle', `${S.product.brand} ${S.product.model}  ·  Größe ${S.size}`);
       y = 40;
       font('head', 12); doc.text(doc.splitTextToSize(articleName(), CW)[0], M, y); y += 5;
@@ -685,11 +732,12 @@
     const footer = ci.footer || [];
     for (let i = 1; i <= pages; i++) {
       doc.setPage(i);
-      font('body', 7, C.grey); doc.text(`Seite ${i} von ${pages}`, W - M, 270, { align: 'right' });
-      doc.setDrawColor(...C.blue); doc.setLineWidth(0.4); doc.line(M, 273, W - M, 273); doc.setLineWidth(0.2);
-      const colW = CW / Math.max(1, footer.length);
+      const PW = doc.internal.pageSize.getWidth(), PH = doc.internal.pageSize.getHeight(), fy = PH - 24;
+      font('body', 7, C.grey); doc.text(`Seite ${i} von ${pages}`, PW - M, fy - 3, { align: 'right' });
+      doc.setDrawColor(...C.blue); doc.setLineWidth(0.4); doc.line(M, fy, PW - M, fy); doc.setLineWidth(0.2);
+      const colW = (PW - 2 * M) / Math.max(1, footer.length);
       footer.forEach((col, k) => {
-        (col || []).forEach((t, j) => { font(j === 0 && k === footer.length - 1 ? 'bold' : 'body', 7, j === 0 ? C.navy : C.grey); doc.text(String(t), M + k * colW, 278 + j * 3.6); });
+        (col || []).forEach((t, j) => { font(j === 0 && k === footer.length - 1 ? 'bold' : 'body', 7, j === 0 ? C.navy : C.grey); doc.text(String(t), M + k * colW, fy + 5 + j * 3.6); });
       });
     }
 
@@ -727,6 +775,33 @@
       if (!d || !d.source) return null;
       return { ...d, img: await loadImage(d.url) };
     } catch (e) { return null; }
+  }
+  // Logo als PNG mit ca. 200 dpi in der Druckgröße (Transparenz bleibt erhalten)
+  function logoPng(logo, widthMm) {
+    const px = Math.max(200, Math.min(2000, Math.round(widthMm / 25.4 * 200)));
+    const c = document.createElement('canvas'); c.width = px; c.height = Math.max(1, Math.round(px / logo.aspect));
+    const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(logo.img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/png');
+  }
+  // Textilfarbe aus dem Packshot (Mitte der Brustlinie, etwas darüber), aufgehellt, falls fast weiß
+  function garmentColour(view) {
+    const img = S.images[view], pts = S.points[view];
+    if (!img || !pts) return [235, 238, 240];
+    const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+    const cx = Math.round((pts.chestA.x + pts.chestB.x) / 2), cy = Math.round(pts.chestA.y - Math.abs(pts.chestB.x - pts.chestA.x) * 0.15);
+    const d = g.getImageData(Math.max(0, cx - 10), Math.max(0, cy - 10), 20, 20).data;
+    const sum = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) { sum[0] += d[i]; sum[1] += d[i + 1]; sum[2] += d[i + 2]; }
+    const n = d.length / 4, rgb = sum.map(v => Math.round(v / n));
+    return rgb.every(v => v > 245) ? [240, 242, 244] : rgb;
+  }
+  function dimLine(doc, x1, y1, x2, y2) {
+    doc.setLineWidth(0.25); doc.line(x1, y1, x2, y2);
+    const a = Math.atan2(y2 - y1, x2 - x1), s = 1.8;
+    for (const [x, y, d] of [[x1, y1, a + Math.PI], [x2, y2, a]]) {
+      doc.triangle(x, y, x - s * Math.cos(d - .4), y - s * Math.sin(d - .4), x - s * Math.cos(d + .4), y - s * Math.sin(d + .4), 'F');
+    }
+    doc.setLineWidth(0.2);
   }
   function toJpeg(img) {
     const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;

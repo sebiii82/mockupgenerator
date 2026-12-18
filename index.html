@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>stick.at Mockup</title>
+  <link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+  <!-- Anmeldung -->
+  <div id="login" class="login hidden">
+    <form id="loginForm" class="card">
+      <h1>stick.at Mockup</h1>
+      <label>Passwort <input type="password" id="password" autocomplete="current-password" required></label>
+      <button type="submit">Anmelden</button>
+      <p id="loginError" class="error"></p>
+    </form>
+  </div>
+
+  <div id="app" class="app hidden">
+    <aside class="panel">
+      <header class="brand">
+        <strong>stick.at Mockup</strong>
+        <button id="logout" class="link">Abmelden</button>
+      </header>
+
+      <section>
+        <h2>1. Artikel</h2>
+        <input id="search" type="search" placeholder="Modellnummer, Marke oder Name (z. B. 8010)">
+        <ul id="results" class="results"></ul>
+        <div id="productInfo" class="muted"></div>
+        <div class="row">
+          <label>Farbe <select id="colour"></select></label>
+          <label>Größe <select id="size"></select></label>
+        </div>
+      </section>
+
+      <section id="chartSection" class="hidden">
+        <h2>2. Maßtabelle <span class="muted small">halbe Brustweite in cm</span></h2>
+        <div id="docs" class="docs"></div>
+        <div id="chartGrid" class="chart-grid"></div>
+        <div class="row">
+          <button id="chartSuggest" class="secondary">Automatisch lesen</button>
+          <button id="chartSave" class="secondary">Speichern</button>
+        </div>
+        <p id="chartMsg" class="muted small"></p>
+      </section>
+
+      <section>
+        <h2>3. Logos</h2>
+        <div id="placements"></div>
+        <button id="addPlacement" class="secondary">+ Logo hinzufügen</button>
+      </section>
+
+      <section>
+        <h2>4. Freigabe</h2>
+        <label>Kunde <input id="customer"></label>
+        <label>Angebot / Auftrag <input id="reference"></label>
+        <label>Bemerkung <textarea id="note" rows="2"></textarea></label>
+        <div class="row">
+          <button id="exportPng">PNG speichern</button>
+          <button id="exportPdf">Freigabe-PDF</button>
+        </div>
+      </section>
+    </aside>
+
+    <main class="stage">
+      <div class="toolbar">
+        <div class="tabs">
+          <button data-view="front" class="tab active">Vorne</button>
+          <button data-view="back" class="tab">Hinten</button>
+        </div>
+        <label class="toggle"><input type="checkbox" id="calibrate"> Punkte anpassen</label>
+        <label class="toggle"><input type="checkbox" id="guides" checked> Hilfslinien</label>
+        <button id="autodetect" class="secondary small-btn">Punkte neu erkennen</button>
+        <label id="backUploadLabel" class="secondary small-btn file-btn hidden">Rückenbild hochladen
+          <input type="file" id="backUpload" accept="image/jpeg,image/png,image/webp">
+        </label>
+      </div>
+      <div id="canvasWrap" class="canvas-wrap">
+        <canvas id="canvas"></canvas>
+        <div id="empty" class="empty">Artikel suchen und Farbe wählen.</div>
+      </div>
+      <div id="status" class="status"></div>
+      <div id="legend" class="legend hidden">
+        <span><i class="dot hps"></i>Schulterpunkt (Kragen trifft Schulternaht)</span>
+        <span><i class="dot collar"></i>Kragenunterkante hinten (nur Rückseite)</span>
+        <span><i class="dot chest"></i>Brustlinie (unter den Achseln)</span>
+      </div>
+    </main>
+  </div>
+
+  <template id="placementTpl">
+    <div class="placement card">
+      <div class="row">
+        <label>Position
+          <select class="p-position">
+            <option value="chest_left">Linke Brust</option>
+            <option value="chest_right">Rechte Brust</option>
+            <option value="back_center">Rücken mittig</option>
+          </select>
+        </label>
+        <label>Breite (cm) <input class="p-width" type="number" min="1" max="45" step="0.5" value="8"></label>
+      </div>
+      <div class="row">
+        <label>Technik
+          <select class="p-technique"><option>Stick</option><option>Druck</option><option>Laser</option></select>
+        </label>
+        <label class="file-btn secondary">Logo wählen <input class="p-file" type="file" accept="image/png,image/svg+xml,image/jpeg,image/webp"></label>
+      </div>
+      <div class="p-info muted small"></div>
+      <button class="p-remove link">Entfernen</button>
+    </div>
+  </template>
+
+  <script src="assets/vendor/jspdf.umd.min.js"></script>
+  <script src="assets/vendor/tesseract/tesseract.min.js"></script>
+  <script src="assets/placement.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>

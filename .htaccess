@@ -1,0 +1,7 @@
+# Schutz für Konfiguration und interne Ordner
+<FilesMatch "^(config\.php|config\.sample\.php)$">
+  Require all denied
+</FilesMatch>
+RedirectMatch 404 ^/(.*/)?(lib|tests|data)/
+RedirectMatch 404 /\.git
+Options -Indexes

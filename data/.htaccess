@@ -1,0 +1,3 @@
+# Kein direkter Zugriff auf Cache, Rückenbilder und gespeicherte Daten
+Require all denied
+Deny from all

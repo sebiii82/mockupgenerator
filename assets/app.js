@@ -58,6 +58,7 @@
     $('#login').classList.add('hidden');
     $('#app').classList.remove('hidden');
     if (!S.placements.length) addPlacement();
+    setupOdoo();
     render();
   }
   $('#loginForm').addEventListener('submit', async (e) => {
@@ -524,27 +525,105 @@
     const v = new Set(S.placements.map(p => P.POSITIONS[p.position].view));
     return ['front', 'back'].filter(x => v.has(x) && S.images[x]);
   }
-  $('#exportPng').addEventListener('click', () => {
-    if (!S.images[S.view]) return;
+  const pngName = (view) => `${baseName()}_${view === 'front' ? 'vorne' : 'hinten'}.png`;
+  function pngBlob(view) {
     const c = document.createElement('canvas');
-    drawScene(c, S.view, { guides: false, handles: false, dimensions: false });
-    c.toBlob((b) => download(b, `${baseName()}_${S.view === 'front' ? 'vorne' : 'hinten'}.png`), 'image/png');
+    drawScene(c, view, { guides: false, handles: false, dimensions: false });
+    return new Promise((resolve) => c.toBlob(resolve, 'image/png'));
+  }
+  $('#exportPng').addEventListener('click', async () => {
+    if (!S.images[S.view]) return;
+    download(await pngBlob(S.view), pngName(S.view));
   });
 
   $('#exportPdf').addEventListener('click', async () => {
-    try { await exportPdf(); } catch (e) { status('PDF-Fehler: ' + e.message, 'err'); }
+    try {
+      const doc = await buildPdf();
+      if (!doc) return;
+      doc.save(`${baseName()}_freigabe.pdf`);
+      status('PDF gespeichert.');
+    } catch (e) { status('PDF-Fehler: ' + e.message, 'err'); }
+  });
+
+  // --- Odoo: Mockup ans Angebot hängen -----------------------------------------
+  // Nummer eingeben (z. B. S01029): Die App zeigt Kunde und Status zur Kontrolle und füllt das Feld Kunde.
+  // „An Odoo-Angebot hängen“ legt Freigabe-PDF und PNGs als Anhang mit Notiz im Chatter ab und fügt das
+  // Freigabe-PDF auf Wunsch als Seite nach dem Angebot ins Angebots-PDF ein.
+  let odooOrder = null, odooLookup = 0;
+  function setupOdoo() {
+    const on = !!S.config.odoo;
+    $('#odooBox').classList.toggle('hidden', !on);
+    $('#odooInQuoteRow').classList.toggle('hidden', !S.config.odoo_quote_pdf);
+    if (on && $('#reference').value.trim()) lookupOrder();
+  }
+  async function lookupOrder() {
+    const ref = $('#reference').value.trim();
+    const info = $('#odooOrder');
+    odooOrder = null;
+    $('#odooAttach').disabled = true;
+    if (!S.config.odoo || !ref) { info.textContent = ''; info.className = 'muted small'; return; }
+    const n = ++odooLookup;
+    info.textContent = 'Suche in Odoo …'; info.className = 'muted small';
+    try {
+      const o = await api('odoo_order', { ref });
+      if (n !== odooLookup) return;
+      odooOrder = o;
+      info.textContent = `${o.name} · ${o.partner} · ${o.state_label}`;
+      info.className = 'small ok';
+      if (!$('#customer').value.trim()) $('#customer').value = o.partner;
+      if (/^S?\d+$/i.test(ref) && ref !== o.name) $('#reference').value = o.name;
+      $('#odooAttach').disabled = false;
+      const inQuote = $('#odooInQuote');
+      inQuote.disabled = !o.quote_pdf_possible;
+      $('#odooInQuoteHint').textContent = o.quote_pdf_possible ? ''
+        : 'Bestätigte Aufträge druckt Odoo ohne Zusatzseiten: nur Anhang im Chatter.';
+    } catch (e) {
+      if (n !== odooLookup) return;
+      info.textContent = e.message; info.className = 'small err';
+    }
+  }
+  $('#reference').addEventListener('change', lookupOrder);
+
+  $('#odooAttach').addEventListener('click', async () => {
+    if (!odooOrder) { await lookupOrder(); if (!odooOrder) return; }
+    const btn = $('#odooAttach');
+    btn.disabled = true;
+    try {
+      const doc = await buildPdf();
+      if (!doc) return;
+      status(`Wird an ${odooOrder.name} gehängt …`);
+      const fd = new FormData();
+      fd.append('ref', odooOrder.name);
+      fd.append('key', baseName());
+      fd.append('article', [articleName().replace(/^[^|]*\|\s*/, ''), S.colour?.name, S.size].filter(Boolean).join(' · '));
+      fd.append('in_quote', $('#odooInQuote').checked && !$('#odooInQuote').disabled ? '1' : '');
+      fd.append('pdf', doc.output('blob'), `${baseName()}_freigabe.pdf`);
+      if ($('#odooWithPng').checked) {
+        for (const v of usedViews()) fd.append('png_' + v, await pngBlob(v), pngName(v));
+      }
+      const r = await api('odoo_attach', {}, fd);
+      const parts = [`An ${r.name} gehängt (${r.files} ${r.files === 1 ? 'Datei' : 'Dateien'} im Chatter)`];
+      if (r.in_quote) parts.push(r.replaced ? 'Seite im Angebots-PDF ersetzt' : 'als Seite im Angebots-PDF');
+      status(parts.join(', ') + '.', 'ok');
+      const link = $('#odooLink');
+      link.href = r.url; link.classList.remove('hidden');
+    } catch (e) {
+      status('Odoo: ' + e.message, 'err');
+    } finally {
+      btn.disabled = !odooOrder;
+    }
   });
 
   // --- Freigabe-PDF im stick.at-CI ---------------------------------------------
   // Aufbau wie die Odoo-Belege: Logo oben links, Titel rechts, Fußzeile mit Firmendaten in vier Spalten.
   // Seite 2: Größentabelle des Artikels (Odoo-Produktdokument, sonst Cotton-Classics-FTP).
-  async function exportPdf() {
+  async function buildPdf() {
     const views = usedViews();
-    if (!views.length) { status('Bitte zuerst ein Logo platzieren.', 'warn'); return; }
+    if (!views.length) { status('Bitte zuerst ein Logo platzieren.', 'warn'); return null; }
     const problems = views.flatMap(v => placementsFor(v).map(x => x.r.error)).filter(Boolean);
-    if (problems.length) { status('PDF nicht möglich: ' + problems[0], 'err'); return; }
+    if (problems.length) { status('PDF nicht möglich: ' + problems[0], 'err'); return null; }
     if (S.placements.some(p => P.POSITIONS[p.position].view === 'back') && !S.images.back) {
-      status('PDF nicht möglich: Für das Rücken-Logo fehlt die Rückenansicht. Bitte unter "Hinten" hochladen.', 'err'); return;
+      status('PDF nicht möglich: Für das Rücken-Logo fehlt die Rückenansicht. Bitte unter "Hinten" hochladen.', 'err'); return null;
     }
     status('PDF wird erstellt …');
     const { jsPDF } = window.jspdf;
@@ -741,8 +820,7 @@
       });
     }
 
-    doc.save(`${baseName()}_freigabe.pdf`);
-    status('PDF gespeichert.');
+    return doc;
   }
 
   // Schriften der Homepage (Plus Jakarta Sans für Überschriften, Inter für Text), lokal unter assets/fonts

@@ -83,3 +83,12 @@ button:disabled { opacity: .5; cursor: default; }
   .panel { border-right: 0; border-bottom: 1px solid var(--line); }
   .stage { height: 80vh; }
 }
+
+/* Odoo: Mockup ans Angebot hängen */
+.odoo-box { display: grid; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.odoo-box p { margin: 0; }
+.odoo-box p:empty { display: none; }
+label.check { display: flex; gap: 8px; align-items: center; color: var(--text); font-size: 13px; }
+.small.ok, .status.ok { color: #1b7a3d; }
+.small.err { color: #b00020; }
+.odoo-box .row { grid-template-columns: 1fr auto; align-items: center; }

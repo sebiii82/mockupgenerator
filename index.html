@@ -55,11 +55,21 @@
       <section>
         <h2>4. Freigabe</h2>
         <label>Kunde <input id="customer"></label>
-        <label>Angebot / Auftrag <input id="reference"></label>
+        <label>Angebot / Auftrag <input id="reference" placeholder="z. B. S01029"></label>
         <label>Bemerkung <textarea id="note" rows="2"></textarea></label>
         <div class="row">
           <button id="exportPng">PNG speichern</button>
           <button id="exportPdf">Freigabe-PDF</button>
+        </div>
+        <div id="odooBox" class="odoo-box hidden">
+          <p id="odooOrder" class="muted small"></p>
+          <label class="check" id="odooInQuoteRow"><input type="checkbox" id="odooInQuote" checked> Als Seite ins Angebots-PDF einfügen</label>
+          <p id="odooInQuoteHint" class="muted small"></p>
+          <label class="check"><input type="checkbox" id="odooWithPng" checked> PNGs zusätzlich anhängen</label>
+          <div class="row">
+            <button id="odooAttach" disabled>An Odoo-Angebot hängen</button>
+            <a id="odooLink" class="hidden small" target="_blank" rel="noopener">In Odoo öffnen</a>
+          </div>
         </div>
       </section>
     </aside>

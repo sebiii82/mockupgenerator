@@ -52,6 +52,7 @@ try {
                     'has_logo' => !empty($ci['logo_file']) && is_file(__DIR__ . '/' . $ci['logo_file']),
                 ],
                 'odoo' => OdooClient::configured($cfg['odoo'] ?? []),
+                'odoo_quote_pdf' => OdooClient::configured($cfg['odoo'] ?? []) && ($cfg['odoo']['quote_pdf'] ?? true),
             ]);
 
         case 'ci_logo':
@@ -206,6 +207,51 @@ try {
             move_uploaded_file($_FILES['file']['tmp_name'], DATA . '/backs/' . slug("$b|$m|$colour") . '.img');
             json(['ok' => true]);
 
+        case 'odoo_order':
+            // Angebot zur eingegebenen Nummer: Kunde und Status zur Kontrolle vor dem Anhängen
+            $odoo = odooOrFail($cfg);
+            $order = $odoo->findOrder((string)($_GET['ref'] ?? ''));
+            if (!$order) fail(404, 'Kein Angebot mit dieser Nummer in Odoo gefunden');
+            json(publicOrder($order, $cfg));
+
+        case 'odoo_attach':
+            // Freigabe-PDF (und PNGs) ans Angebot hängen; optional als Seite ins Angebots-PDF
+            $odoo = odooOrFail($cfg);
+            $order = $odoo->findOrder((string)($_POST['ref'] ?? ''));
+            if (!$order) fail(404, 'Kein Angebot mit dieser Nummer in Odoo gefunden');
+            $files = [];
+            $pdf = null;
+            foreach (['pdf', 'png_front', 'png_back'] as $field) {
+                $f = $_FILES[$field] ?? null;
+                if (!$f || ($f['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) continue;
+                if ($f['error'] !== UPLOAD_ERR_OK) fail(400, 'Datei zu groß oder unvollständig übertragen');
+                $mime = detectMime($f['tmp_name']);
+                if ($mime !== ($field === 'pdf' ? 'application/pdf' : 'image/png')) fail(400, 'Ungültiger Dateityp');
+                $name = safeFileName((string)$f['name'], $field === 'pdf' ? 'pdf' : 'png');
+                $files[] = ['name' => $name, 'mimetype' => $mime, 'data' => (string)file_get_contents($f['tmp_name'])];
+                if ($field === 'pdf') $pdf = end($files);
+            }
+            if (!$pdf) fail(400, 'Freigabe-PDF fehlt');
+            $inQuote = !empty($_POST['in_quote']) && ($cfg['odoo']['quote_pdf'] ?? true);
+            $article = mb_substr(trim((string)($_POST['article'] ?? '')), 0, 200);
+            $key = slug(mb_substr((string)($_POST['key'] ?? $pdf['name']), 0, 120)) ?: 'mockup';
+            $note = 'Mockup aus dem Mockup-Generator' . ($article !== '' ? ": $article" : '')
+                . ($inQuote ? ' (als Seite im Angebots-PDF eingefügt)' : '');
+            $res = $odoo->attachToOrder($order, $files, $note, $inQuote ? [
+                'name' => 'Mockup ' . ($article !== '' ? $article : $order['name']) . '.pdf',
+                'data' => $pdf['data'],
+                'key' => $key,
+            ] : null);
+            try { $odoo->archiveOldQuoteDocs(); } catch (Throwable $e) { /* Aufräumen ist optional */ }
+            $url = rtrim((string)$cfg['odoo']['url'], '/') . '/odoo/sale.order/' . $order['id'];
+            json(publicOrder($order, $cfg) + [
+                'ok' => true,
+                'files' => count($files),
+                'in_quote' => (bool)$res['quote_document'],
+                'replaced' => $res['quote_document_replaced'],
+                'url' => $url,
+            ]);
+
         default:
             fail(400, 'Unbekannte Aktion');
     }
@@ -334,6 +380,35 @@ function chartToImage(string $file): ?string
     $out = $file . '_p1';
     @shell_exec('pdftoppm -png -r 130 -f 1 -l 1 -singlefile ' . escapeshellarg($file) . ' ' . escapeshellarg($out) . ' 2>/dev/null');
     return is_file("$out.png") ? "$out.png" : null;
+}
+
+function odooOrFail(array $cfg): OdooClient
+{
+    if (!OdooClient::configured($cfg['odoo'] ?? [])) fail(400, 'Odoo ist nicht eingerichtet (config.php, Abschnitt odoo)');
+    return new OdooClient($cfg['odoo']);
+}
+
+/** Angebot für die Anzeige im Browser; gibt an, ob Odoo Zusatzseiten ins PDF übernimmt. */
+function publicOrder(array $o, array $cfg): array
+{
+    $labels = ['draft' => 'Angebot', 'sent' => 'Angebot gesendet', 'sale' => 'Auftrag', 'cancel' => 'Storniert'];
+    return [
+        'id' => $o['id'],
+        'name' => $o['name'],
+        'partner' => $o['partner'],
+        'state' => $o['state'],
+        'state_label' => $labels[$o['state']] ?? $o['state'],
+        // Odoo hängt Zusatzseiten nur an Angebote an, nicht an bestätigte Aufträge
+        'quote_pdf_possible' => in_array($o['state'], ['draft', 'sent'], true),
+    ];
+}
+
+/** Dateiname aus dem Browser: nur harmlose Zeichen, feste Endung. */
+function safeFileName(string $name, string $ext): string
+{
+    $base = preg_replace('/\.[a-z0-9]+$/i', '', basename($name));
+    $base = trim(preg_replace('/[^\p{L}\p{N} ._()+-]+/u', '_', $base), ' ._') ?: 'mockup';
+    return mb_substr($base, 0, 120) . '.' . $ext;
 }
 
 function body(): array { return json_decode(file_get_contents('php://input'), true) ?: []; }

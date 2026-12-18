@@ -31,6 +31,29 @@ Vorerst beschränkt auf das Cotton-Classics-Sortiment.
   (Überschriften) und Inter (Text). Die Schriften liegen unter `assets/fonts/` (SIL Open Font License) und werden
   ins PDF eingebettet. Fehlen CI-Werte in `config.php`, nimmt die App diese Standards.
 
+## Mockup ans Odoo-Angebot hängen
+
+Ist Odoo in `config.php` eingerichtet, erscheint unter „4. Freigabe“ der Knopf **An Odoo-Angebot hängen**.
+
+1. Bei „Angebot / Auftrag“ die Nummer eingeben (z. B. `S01029`, oder nur `1029`). Die App zeigt Kunde und Status
+   des Angebots zur Kontrolle und füllt das Feld „Kunde“, wenn es leer ist.
+2. Auf **An Odoo-Angebot hängen** klicken. Die App erzeugt das Freigabe-PDF und
+   - hängt es (und auf Wunsch die PNGs) als Anhang mit einer Notiz in den Chatter des Angebots,
+   - fügt es mit „Als Seite ins Angebots-PDF einfügen“ als Seite **nach dem Angebot** ins Angebots-PDF ein
+     (Odoo-Reiter „Angebotsersteller“, Modul `sale_pdf_quote_builder`). Damit geht das Mockup beim
+     „Per E-Mail senden“ automatisch mit dem Angebot an den Kunden.
+3. Wird dasselbe Mockup (Artikel, Farbe, Größe) erneut angehängt, ersetzt die App die Seite im Angebots-PDF.
+   Im Chatter bleibt jede Version als eigener Anhang erhalten.
+
+Hinweise:
+- Odoo fügt Zusatzseiten nur in Angebote ein (Status Angebot / Angebot gesendet), nicht in bestätigte Aufträge.
+  Bei Aufträgen hängt die App nur im Chatter an.
+- Die Seiten sind in Odoo „Kopf- und Fußzeilen“ des Angebotserstellers (Verkauf > Konfiguration > Angebotsersteller)
+  mit der Beschreibung `mockup-generator|order:…`. Seiten von bestätigten oder stornierten Angeboten archiviert die App
+  automatisch, damit die Auswahl in anderen Angeboten übersichtlich bleibt. Eine Seite lässt sich im Angebot im Reiter
+  „Angebotsersteller“ jederzeit abwählen.
+- Ohne Seite im PDF: `'quote_pdf' => false` im Abschnitt `odoo`.
+
 ## Positionsregeln (in `config.php` einstellbar)
 
 | Position | Waagrecht | Senkrecht |
@@ -55,8 +78,8 @@ für das Lesen von PDF-Größentabellen.
    - `app_password`: Passwort für das Team
    - `ftp`: Host, Benutzer und Passwort für die Cotton-Classics-Bilddatenbank
    - `ci`: Farben, Kontaktdaten, Fußzeile, Logo-Datei (PNG) für das Freigabe-PDF (optional, Standard ist stick.at)
-   - `odoo` (optional): URL, Datenbank, Benutzer und API-Schlüssel, damit die Größentabelle aus Odoo kommt.
-     Der Zugang wird nur lesend verwendet.
+   - `odoo` (optional): URL, Datenbank, Benutzer und API-Schlüssel, damit die Größentabelle aus Odoo kommt
+     und Mockups ans Angebot gehängt werden können. Geschrieben wird nur auf Knopfdruck (siehe oben).
 3. Der Ordner `data/` muss für PHP beschreibbar sein (Cache, Maßtabellen, Punkte, Rückenbilder).
    Er ist per `.htaccess` gegen direkten Zugriff gesperrt.
 4. HTTPS aktivieren (all-inkl: Let's Encrypt im KAS).

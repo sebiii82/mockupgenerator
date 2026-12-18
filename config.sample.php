@@ -41,15 +41,20 @@ return [
         ],
     ],
 
-    // Odoo (optional, nur lesend): Größentabelle des Artikels für das Freigabe-PDF.
-    // Gesucht wird das Produkt "Marke | Modell - …" und dessen Produktdokument (z. B. "CC Größentabelle GT02.8010").
-    // Ohne Odoo-Zugang nimmt die App die Größentabelle vom Cotton-Classics-FTP.
+    // Odoo (optional):
+    //  - lesend: Größentabelle des Artikels für das Freigabe-PDF (Produktdokument "CC Größentabelle GT02.8010" am Produkt
+    //    "Marke | Modell - …"). Ohne Odoo-Zugang nimmt die App die Größentabelle vom Cotton-Classics-FTP.
+    //  - schreibend, nur auf Knopfdruck "An Odoo-Angebot hängen": Freigabe-PDF und PNGs als Anhang mit Notiz im Chatter
+    //    des Angebots, und (quote_pdf) das Freigabe-PDF als Seite "Nach dem Angebot" im Angebots-PDF.
     // API-Schlüssel: in Odoo unter Mein Profil > Kontosicherheit > Neuer API-Schlüssel.
+    // Der Benutzer braucht Verkaufsrechte (Angebote bearbeiten) und für quote_pdf das Recht, Kopf-/Fußseiten anzulegen.
     'odoo' => [
         'url'     => 'https://stick1.odoo.com',
         'db'      => '',   // Datenbankname (bei Odoo Online meist wie die Subdomain, z. B. stick1)
         'login'   => '',   // Benutzer, z. B. info@stick.at
         'api_key' => '',
+        // Freigabe-PDF als Seite ins Angebots-PDF einfügen (Odoo-Modul "Angebotsersteller" / sale_pdf_quote_builder)
+        'quote_pdf' => true,
     ],
 
     // Cotton Classics Bilddatenbank (FTP): einzige Quelle für Artikel, Packshots und Größentabellen.

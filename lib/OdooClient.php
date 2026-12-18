@@ -1,7 +1,8 @@
 <?php
 /**
- * Schlanker Odoo-Zugriff über JSON-RPC (nur lesend), Anmeldung mit API-Schlüssel.
- * Wird für die Größentabelle des Artikels (Produktdokument am Produkt) verwendet.
+ * Schlanker Odoo-Zugriff über JSON-RPC, Anmeldung mit API-Schlüssel.
+ * Lesend: Größentabelle des Artikels (Produktdokument am Produkt).
+ * Schreibend (nur auf Knopfdruck): Mockup ans Angebot hängen (Anhang im Chatter, optional Seite im Angebots-PDF).
  */
 class OdooClient
 {
@@ -23,6 +24,14 @@ class OdooClient
             $this->cfg['db'], $this->uid(), $this->cfg['api_key'],
             $model, 'search_read', [$domain], ['fields' => $fields, 'limit' => $limit],
         ]) ?: [];
+    }
+
+    /** Beliebige Modellmethode aufrufen (create, write, message_post …). */
+    public function execute(string $model, string $method, array $args, array $kwargs = [])
+    {
+        return $this->call('object', 'execute_kw', [
+            $this->cfg['db'], $this->uid(), $this->cfg['api_key'], $model, $method, $args, (object)$kwargs,
+        ]);
     }
 
     /** @return array<int,array<string,mixed>> */
@@ -54,6 +63,115 @@ class OdooClient
             if ($data) return ['name' => (string)$doc['name'], 'mimetype' => (string)$doc['mimetype'], 'data' => $data];
         }
         return null;
+    }
+
+    /** Kennzeichen in der Beschreibung der Angebotsseiten, die der Mockup-Generator angelegt hat. */
+    public const QUOTE_DOC_MARK = 'mockup-generator';
+
+    /** Angebot/Auftrag über die Nummer (z. B. S01029) finden. */
+    public function findOrder(string $ref): ?array
+    {
+        $ref = trim($ref);
+        if ($ref === '') return null;
+        $fields = ['name', 'partner_id', 'state', 'company_id'];
+        $rows = $this->searchRead('sale.order', [['name', '=ilike', $ref]], $fields, 1);
+        if (!$rows && preg_match('/^\d+$/', $ref)) {
+            // nur die Zahl eingegeben: S0 + Nummer
+            $rows = $this->searchRead('sale.order', [['name', '=ilike', 'S' . str_pad($ref, 5, '0', STR_PAD_LEFT)]], $fields, 1);
+        }
+        if (!$rows) return null;
+        $o = $rows[0];
+        return [
+            'id' => (int)$o['id'],
+            'name' => (string)$o['name'],
+            'partner' => is_array($o['partner_id']) ? (string)$o['partner_id'][1] : '',
+            'state' => (string)$o['state'],
+            'company_id' => is_array($o['company_id']) ? (int)$o['company_id'][0] : null,
+        ];
+    }
+
+    /**
+     * Dateien als Anhang ans Angebot hängen und im Chatter als Notiz vermerken.
+     * Optional wird das Freigabe-PDF als Seite „Nach dem Angebot“ ins Angebots-PDF übernommen (Odoo-Modul
+     * sale_pdf_quote_builder). Eine frühere Version desselben Mockups (gleicher Schlüssel) wird dabei ersetzt.
+     *
+     * @param array<int,array{name:string,mimetype:string,data:string}> $files
+     * @param array{name:string,data:string,key:string}|null $quotePdf
+     * @return array{attachments:int[],quote_document:?int,quote_document_replaced:bool,message:?int}
+     */
+    public function attachToOrder(array $order, array $files, string $note, ?array $quotePdf = null): array
+    {
+        $orderId = (int)$order['id'];
+        $attIds = [];
+        foreach ($files as $f) {
+            $attIds[] = (int)$this->execute('ir.attachment', 'create', [[
+                'name' => $f['name'],
+                'datas' => base64_encode($f['data']),
+                'mimetype' => $f['mimetype'],
+                'res_model' => 'sale.order',
+                'res_id' => $orderId,
+            ]]);
+        }
+
+        $docId = null;
+        $replaced = false;
+        if ($quotePdf) {
+            $mark = self::quoteDocMark($orderId, $quotePdf['key']);
+            $old = $this->searchRead('quotation.document', [['description', '=', $mark]], ['id'], 1);
+            $vals = ['name' => $quotePdf['name'], 'datas' => base64_encode($quotePdf['data']), 'mimetype' => 'application/pdf'];
+            if ($old) {
+                $docId = (int)$old[0]['id'];
+                $replaced = true;
+                $this->execute('quotation.document', 'write', [[$docId], $vals]);
+            } else {
+                $docId = (int)$this->execute('quotation.document', 'create', [$vals + [
+                    'document_type' => 'footer',
+                    'description' => $mark,
+                    'sequence' => 100,
+                    'company_id' => $order['company_id'] ?? false,
+                ]]);
+            }
+            $this->execute('sale.order', 'write', [[$orderId], ['quotation_document_ids' => [[4, $docId]]]]);
+        }
+
+        $msgId = $this->execute('sale.order', 'message_post', [[$orderId]], [
+            'body' => $note,
+            'message_type' => 'comment',
+            'subtype_xmlid' => 'mail.mt_note',
+            'attachment_ids' => $attIds,
+        ]);
+        return [
+            'attachments' => $attIds,
+            'quote_document' => $docId,
+            'quote_document_replaced' => $replaced,
+            'message' => is_array($msgId) ? (int)($msgId[0] ?? 0) : (int)$msgId,
+        ];
+    }
+
+    /**
+     * Angebotsseiten des Mockup-Generators archivieren, deren Angebot bestätigt oder storniert ist.
+     * Odoo übernimmt Zusatzseiten nur ins PDF eines Angebots; so bleibt die Auswahl im Reiter
+     * „Angebotsersteller“ der anderen Angebote kurz.
+     */
+    public function archiveOldQuoteDocs(): int
+    {
+        $docs = $this->searchRead('quotation.document', [['description', '=like', self::QUOTE_DOC_MARK . '|order:%']], ['id', 'description'], 500);
+        $byOrder = [];
+        foreach ($docs as $d) {
+            if (preg_match('/\|order:(\d+)\|/', (string)$d['description'], $m)) $byOrder[(int)$m[1]][] = (int)$d['id'];
+        }
+        if (!$byOrder) return 0;
+        $open = array_column($this->searchRead('sale.order',
+            [['id', 'in', array_keys($byOrder)], ['state', 'in', ['draft', 'sent']]], ['id'], 0), 'id');
+        $done = [];
+        foreach ($byOrder as $oid => $ids) if (!in_array($oid, $open, true)) array_push($done, ...$ids);
+        if ($done) $this->execute('quotation.document', 'write', [$done, ['active' => false]]);
+        return count($done);
+    }
+
+    public static function quoteDocMark(int $orderId, string $key): string
+    {
+        return self::QUOTE_DOC_MARK . '|order:' . $orderId . '|' . $key;
     }
 
     /** Dateiinhalt: Standard ist ir.attachment.datas (Base64), sonst das Feld raw am Produktdokument. */

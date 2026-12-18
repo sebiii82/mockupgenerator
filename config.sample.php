@@ -21,15 +21,35 @@ return [
         'armpit_clearance_cm' => 2.5,
     ],
 
-    // Corporate Identity für das Freigabe-PDF
+    // Corporate Identity für das Freigabe-PDF (stick.at-CI wie auf der Homepage).
+    // Alles optional: Fehlende Werte nimmt die App aus dem stick.at-Standard (siehe ciConfig() in api.php).
     'ci' => [
         'company'   => 'stick.at',
-        'address'   => 'Wien',
-        'web'       => 'www.stick.at',
+        'web'       => 'https://stick.at',
         'email'     => 'info@stick.at',
-        'color'     => '#1a1a1a',   // Hauptfarbe (bitte durch CI-Farbe ersetzen)
-        'accent'    => '#c8102e',   // Akzentfarbe (bitte durch CI-Farbe ersetzen)
-        'logo_file' => 'assets/stickat-logo.png', // optional, PNG
+        'phone'     => '+43 1 803 80 55',
+        'color'     => '#0a2d40',   // Navy (Logo-Schriftzug "stick")
+        'accent'    => '#4897b9',   // stick.at-Blau (Homepage, ".at")
+        'muted'     => '#f4fdfd',   // helles Aqua für Flächen
+        'logo_file' => 'assets/stickat-logo.png',
+        // Fußzeile wie in den Odoo-Belegen: vier Spalten, je eine Liste von Zeilen
+        'footer' => [
+            ['info@stick.at', 'https://stick.at', '+43 1 803 80 55'],
+            ['USt: ATU43365309'],
+            ['Dirmhirngasse 106-108, Top2', '1230 Wien', 'Österreich'],
+            ['Oberbank AG', 'IBAN: AT85 1500 0041 1101 5139', 'BIC: OBKLAT2L'],
+        ],
+    ],
+
+    // Odoo (optional, nur lesend): Größentabelle des Artikels für das Freigabe-PDF.
+    // Gesucht wird das Produkt "Marke | Modell - …" und dessen Produktdokument (z. B. "CC Größentabelle GT02.8010").
+    // Ohne Odoo-Zugang nimmt die App die Größentabelle vom Cotton-Classics-FTP.
+    // API-Schlüssel: in Odoo unter Mein Profil > Kontosicherheit > Neuer API-Schlüssel.
+    'odoo' => [
+        'url'     => 'https://stick1.odoo.com',
+        'db'      => '',   // Datenbankname (bei Odoo Online meist wie die Subdomain, z. B. stick1)
+        'login'   => '',   // Benutzer, z. B. info@stick.at
+        'api_key' => '',
     ],
 
     // Cotton Classics Bilddatenbank (FTP): einzige Quelle für Artikel, Packshots und Größentabellen.

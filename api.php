@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/lib/SizeChart.php';
 require __DIR__ . '/lib/CottonClassicsFtp.php';
+require __DIR__ . '/lib/OdooClient.php';
 
 $configFile = __DIR__ . '/config.php';
 if (!is_file($configFile)) {
@@ -44,15 +45,17 @@ try {
 
     switch ($action) {
         case 'config':
+            $ci = ciConfig($cfg);
             json([
                 'rules' => $cfg['rules'] + ['armpit_clearance_cm' => 2.5],
-                'ci' => array_diff_key($cfg['ci'], ['logo_file' => 1]) + [
-                    'has_logo' => !empty($cfg['ci']['logo_file']) && is_file(__DIR__ . '/' . $cfg['ci']['logo_file']),
+                'ci' => array_diff_key($ci, ['logo_file' => 1]) + [
+                    'has_logo' => !empty($ci['logo_file']) && is_file(__DIR__ . '/' . $ci['logo_file']),
                 ],
+                'odoo' => OdooClient::configured($cfg['odoo'] ?? []),
             ]);
 
         case 'ci_logo':
-            $f = __DIR__ . '/' . ($cfg['ci']['logo_file'] ?? '');
+            $f = __DIR__ . '/' . (ciConfig($cfg)['logo_file'] ?? '');
             if (!is_file($f)) fail(404, 'Kein Logo');
             sendFile($f, mime_content_type($f) ?: 'image/png');
 
@@ -140,6 +143,23 @@ try {
                 }
             }
             fail(404, 'Nicht gefunden');
+
+        case 'sizechart_doc':
+            // Größentabelle als Bild für das Freigabe-PDF: zuerst Odoo (Produktdokument), sonst FTP
+            [$b, $m] = productKey($_GET);
+            $chart = sizeChartImage($ftp, $cfg, $b, $m, !empty($_GET['refresh']));
+            json($chart['source'] ? [
+                'source' => $chart['source'],
+                'name' => $chart['name'],
+                'url' => 'api.php?' . http_build_query(['action' => 'sizechart_image', 'b' => $b, 'm' => $m, 'v' => $chart['t']]),
+            ] + (isset($chart['odoo_error']) ? ['odoo_error' => $chart['odoo_error']] : [])
+              : ['source' => null] + (isset($chart['odoo_error']) ? ['odoo_error' => $chart['odoo_error']] : []));
+
+        case 'sizechart_image':
+            [$b, $m] = productKey($_GET);
+            $chart = sizeChartImage($ftp, $cfg, $b, $m, false);
+            if (empty($chart['source']) || empty($chart['file']) || !is_file($chart['file'])) fail(404, 'Keine Größentabelle');
+            sendFile($chart['file'], null);
 
         case 'sizechart_suggest':
             // PDF-Größentabellen serverseitig lesen (braucht pdftotext); Bilder liest der Browser per Texterkennung
@@ -234,6 +254,86 @@ function fetchCached(CottonClassicsFtp $ftp, string $remote): string
     $local = DATA . '/cache/file_' . md5($remote);
     if (!is_file($local) && !$ftp->download($remote, $local)) fail(502, 'Datei konnte nicht vom FTP geladen werden');
     return $local;
+}
+
+/**
+ * CI für das Freigabe-PDF: Werte aus config.php, fehlende Werte aus dem stick.at-Standard.
+ * Die alten Platzhalterfarben aus früheren config.sample.php gelten als nicht gesetzt.
+ */
+function ciConfig(array $cfg): array
+{
+    $defaults = [
+        'company'   => 'stick.at',
+        'web'       => 'https://stick.at',
+        'email'     => 'info@stick.at',
+        'phone'     => '+43 1 803 80 55',
+        'color'     => '#0a2d40',   // Navy aus dem Logo (Schrift "stick")
+        'accent'    => '#4897b9',   // Blau der Homepage (".at", Buttons)
+        'muted'     => '#f4fdfd',   // helles Aqua der Homepage (Flächen)
+        'logo_file' => 'assets/stickat-logo.png',
+        // Fußzeile wie in den Odoo-Belegen (Angebot/Rechnung), je Spalte eine Liste von Zeilen
+        'footer' => [
+            ['info@stick.at', 'https://stick.at', '+43 1 803 80 55'],
+            ['USt: ATU43365309'],
+            ['Dirmhirngasse 106-108, Top2', '1230 Wien', 'Österreich'],
+            ['Oberbank AG', 'IBAN: AT85 1500 0041 1101 5139', 'BIC: OBKLAT2L'],
+        ],
+    ];
+    $ci = array_filter($cfg['ci'] ?? [], fn($v) => $v !== '' && $v !== null && $v !== []);
+    if (strtolower($ci['color'] ?? '') === '#1a1a1a') unset($ci['color']);
+    if (strtolower($ci['accent'] ?? '') === '#c8102e') unset($ci['accent']);
+    if (($ci['web'] ?? '') === 'www.stick.at') unset($ci['web']);
+    return $ci + $defaults;
+}
+
+/**
+ * Größentabelle des Artikels als Bild (PDF wird mit pdftoppm in PNG umgewandelt).
+ * Quelle: Odoo-Produktdokument, sonst der FTP-Ordner Groessentabelle. Ein Tag zwischengespeichert.
+ * @return array{t:int,source:?string,name?:string,file?:string,odoo_error?:string}
+ */
+function sizeChartImage(CottonClassicsFtp $ftp, array $cfg, string $b, string $m, bool $refresh): array
+{
+    $key = md5("$b|$m");
+    $metaFile = DATA . "/cache/chart_$key.json";
+    $meta = is_file($metaFile) ? json_decode((string)file_get_contents($metaFile), true) : null;
+    if ($refresh || !$meta || ($meta['t'] ?? 0) < time() - 86400 || (!empty($meta['file']) && !is_file($meta['file']))) {
+        $meta = ['t' => time(), 'source' => null];
+        if (OdooClient::configured($cfg['odoo'] ?? [])) {
+            try {
+                $doc = (new OdooClient($cfg['odoo']))->sizeChart($b, $m);
+                if ($doc) {
+                    $raw = DATA . "/cache/chart_{$key}_odoo";
+                    file_put_contents($raw, $doc['data']);
+                    if ($img = chartToImage($raw)) $meta = ['source' => 'Odoo', 'name' => $doc['name'], 'file' => $img] + $meta;
+                }
+            } catch (Throwable $e) {
+                $meta['odoo_error'] = $e->getMessage();
+                $meta['t'] = time() - 86400 + 300; // bei Fehler in 5 Minuten neu versuchen
+            }
+        }
+        if (!$meta['source']) {
+            foreach ($ftp->sizeChartFiles($b, $m) as $r) {
+                $local = DATA . '/cache/file_' . md5($r);
+                if (!is_file($local) && !$ftp->download($r, $local)) continue;
+                if ($img = chartToImage($local)) {
+                    $meta = ['source' => 'Cotton Classics', 'name' => CottonClassicsFtp::utf8(basename($r)), 'file' => $img] + $meta;
+                    break;
+                }
+            }
+        }
+        file_put_contents($metaFile, json_encode($meta, JSON_UNESCAPED_UNICODE));
+    }
+    return $meta;
+}
+
+function chartToImage(string $file): ?string
+{
+    $mime = detectMime($file);
+    if (in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) return $file;
+    if ($mime !== 'application/pdf' || !function_exists('shell_exec') || !trim((string)@shell_exec('command -v pdftoppm'))) return null;
+    $out = $file . '_p1';
+    @shell_exec('pdftoppm -png -r 130 -f 1 -l 1 -singlefile ' . escapeshellarg($file) . ' ' . escapeshellarg($out) . ' 2>/dev/null');
+    return is_file("$out.png") ? "$out.png" : null;
 }
 
 function body(): array { return json_decode(file_get_contents('php://input'), true) ?: []; }

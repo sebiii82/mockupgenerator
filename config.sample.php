@@ -57,6 +57,18 @@ return [
         'quote_pdf' => true,
     ],
 
+    // Schnittstelle für Lovable und andere Programme (REST unter /v1/, MCP unter /mcp.php), siehe docs/SCHNITTSTELLE.md.
+    // Je Programm ein eigener Schlüssel: Name => zufällige Zeichenfolge mit mindestens 32 Zeichen (Buchstaben und Ziffern).
+    // Ohne Schlüssel ist die Schnittstelle abgeschaltet. Einen Schlüssel sperren: Zeile löschen.
+    'api' => [
+        'keys' => [
+            'Lovable' => '',
+        ],
+        'keep_days' => 90,        // so lange bleiben die Bild-Links gültig
+        'max_per_minute' => 30,   // höchstens so viele Mockups pro Minute und Schlüssel
+        'base_url' => '',         // z. B. https://mockup.stick.at, leer = aus der Anfrage ermitteln
+    ],
+
     // Cotton Classics Bilddatenbank (FTP): einzige Quelle für Artikel, Packshots und Größentabellen.
     // Ordner: {base_dir}/{Marke}/{Modell}/Packshot  bzw.  .../Groessentabelle
     // Dateien: "(PS) (02.8010) - Daiber 8010 [black] [Rücken] (1).jpg"

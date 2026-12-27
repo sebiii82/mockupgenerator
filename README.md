@@ -54,6 +54,15 @@ Hinweise:
   „Angebotsersteller“ jederzeit abwählen.
 - Ohne Seite im PDF: `'quote_pdf' => false` im Abschnitt `odoo`.
 
+## Schnittstelle (REST und MCP)
+
+Mockups lassen sich auch von außen anfordern, z. B. aus Lovable: per MCP (`mcp.php`) im Chat und per REST (`/v1/…`)
+aus fertigen Apps. Einrichtung und Beschreibung: [docs/SCHNITTSTELLE.md](docs/SCHNITTSTELLE.md).
+Ohne Schlüssel in `config.php` (Abschnitt `api`) ist die Schnittstelle abgeschaltet.
+
+Der Server rechnet dabei selbst: `lib/Placement.php` ist die PHP-Fassung von `assets/placement.js`.
+Änderungen an den Positionsregeln immer in beiden Dateien machen, `tests/PlacementParityTest.php` vergleicht sie.
+
 ## Positionsregeln (in `config.php` einstellbar)
 
 | Position | Waagrecht | Senkrecht |
@@ -70,7 +79,7 @@ Hinweise:
 
 ## Installation auf all-inkl
 
-Voraussetzung: PHP 8.1 oder neuer mit der Erweiterung `ftp` (bei all-inkl Standard). Optional `pdftotext`
+Voraussetzung: PHP 8.1 oder neuer mit der Erweiterung `ftp` (bei all-inkl Standard), für die Schnittstelle auch `gd` und `curl`. Optional `pdftotext`
 für das Lesen von PDF-Größentabellen.
 
 1. Ordner per FTP/SFTP hochladen, z. B. nach `mockup.stick.at` oder `stick.at/mockup/`.
@@ -104,6 +113,8 @@ php tests/SizeChartTest.php      # Maßtabellen-Erkennung
 php tests/CottonClassicsFtpTest.php  # Dateinamen auf dem FTP
 php tests/OdooClientTest.php     # Auswahl der Größentabelle aus den Odoo-Produktdokumenten
 node tests/placement.test.js     # Positionsregeln und Auto-Erkennung
+php tests/PlacementParityTest.php    # PHP- und Browser-Fassung rechnen gleich (braucht node)
+php tests/SchnittstelleTest.php      # REST-Logik und MCP
 php -S 127.0.0.1:8080            # lokal starten (config.php nötig)
 ```
 

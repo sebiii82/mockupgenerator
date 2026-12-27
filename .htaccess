@@ -4,4 +4,13 @@
 </FilesMatch>
 RedirectMatch 404 ^/(.*/)?(lib|tests|data)/
 RedirectMatch 404 /\.git
+RedirectMatch 404 ^/(.*/)?docs/
 Options -Indexes
+
+# Schnittstelle: Authorization-Header an PHP durchreichen und /v1/... auf rest.php leiten
+SetEnvIf Authorization "(.+)" HTTP_AUTHORIZATION=$1
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^v1/(.*)$ rest.php?route=$1 [QSA,L]
+  RewriteRule ^mcp/?$ mcp.php [QSA,L]
+</IfModule>
